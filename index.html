@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="ru" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="description" content="NeoScanAI — сдача и защита работ, просмотр преподавателем и анализ признаков стиля.">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://cdn.sheetjs.com 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: blob: data:; connect-src 'self' https:; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>NeoScanAI — Стилометрический детектор ИИ для текста и кода</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234F46E5'/%3E%3Cg transform='translate(4,4)' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/g%3E%3C/svg%3E">
+    <link rel="icon" type="image/jpeg" href="favicon.jpg">
+    <link rel="apple-touch-icon" href="favicon.jpg">
+    <!-- Tailwind CSS -->
+    <script src="assets/vendor/tailwind-3.4.17.min.js"></script>
+    <!-- Шрифты Inter и JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Иконки Lucide -->
+    <script src="https://unpkg.com/lucide@1.83.0/dist/umd/lucide.min.js" integrity="sha384-+q43d76peVxg8ebEnx/s7wsDPz11/ytrwuJnAfNJMS9asISEDqda+U1CHt9/BpVI" crossorigin="anonymous"></script>
+    <!-- Парсер DOCX (Mammoth.js) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js" integrity="sha384-nFoSjZIoH3CCp8W639jJyQkuPHinJ2NHe7on1xvlUA7SuGfJAfvMldrsoAVm6ECz" crossorigin="anonymous"></script>
+    <!-- Парсер PDF (PDF.js) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
+    <!-- Клиентский OCR (Tesseract.js) -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" integrity="sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F" crossorigin="anonymous"></script>
+    <!-- Клиентский генератор QR-кодов -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU" crossorigin="anonymous"></script>
+    <!-- Supabase Auth & Cloud DB -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2" integrity="sha384-7i/4BYWz4Mn+lJfg2HWfEPfZQ7tmFKF3CTSKlXBpxWjNlLjcg+T6smpHG4gLmU1u" crossorigin="anonymous"></script>
+    <!-- Экспорт решений в Excel (.xlsx) -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+
+    <!-- Конфигурация Tailwind CSS и светлой/темной темы -->
+    <script src="assets/js/theme.js"></script>
+    <link rel="stylesheet" href="assets/css/site.css">
+</head>
+<body class="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 dark:bg-obsidian-bg dark:text-zinc-100 transition-colors duration-200 selection:bg-indigo-100 selection:text-indigo-900 dark:selection:bg-indigo-500/30 dark:selection:text-indigo-200">
+
+    <!-- Контейнер уведомлений (вместо alert) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)] pointer-events-none"></div>
+
+    <!-- =====================================================================
+         ВЕРХНЯЯ НАВИГАЦИЯ (MINIMAL SAAS HEADER)
+    ===================================================================== -->
+    <header id="main-header" class="sticky top-0 z-30 bg-white/90 dark:bg-obsidian-bg/90 backdrop-blur-md border-b border-[#E2E8F0] dark:border-obsidian-border transition-colors">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            <!-- Логотип -->
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-slate-900 dark:bg-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
+                    <i data-lucide="shield-check" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <span class="font-bold text-base tracking-tight text-slate-900 dark:text-zinc-50 truncate">NeoScanAI</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/80 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30">v5.0</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-zinc-400 hidden md:block truncate">Стилометрия текста и криминалистика информатического кода</p>
+                </div>
+            </div>
+
+            <!-- Действия в шапке: Сдать по коду, Поделиться, Настройки ИИ, Тема, Баланс кредитов и Личный кабинет -->
+            <div class="flex items-center gap-2">
+                <button data-on-click="open-student-submit-modal" id="header-student-btn" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 shadow-2xs dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 dark:hover:bg-emerald-500/25 transition" title="Войти как студент и сдать работу по 6-значному коду комнаты">
+                    <i data-lucide="graduation-cap" class="w-3.5 h-3.5 shrink-0"></i>
+                    <span class="hidden md:inline">Сдать по коду</span>
+                </button>
+
+                <button data-on-click="open-share-modal" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-[#E2E8F0] shadow-2xs dark:bg-obsidian-card dark:text-zinc-200 dark:border-obsidian-border dark:hover:bg-obsidian-panel transition" title="Поделиться по AirDrop, ссылкой или QR">
+                    <i data-lucide="share" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0"></i>
+                    <span class="hidden sm:inline">Поделиться</span>
+                </button>
+
+                <button data-on-click="open-settings-modal" id="header-engine-btn" class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-[#E2E8F0] shadow-2xs dark:bg-obsidian-card dark:text-zinc-200 dark:border-obsidian-border dark:hover:bg-obsidian-panel transition" title="Настройки ИИ и выбор движка">
+                    <span id="header-engine-dot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                    <span id="header-engine-label" class="hidden sm:inline max-w-[150px] truncate">Настройки ИИ</span>
+                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-slate-400 dark:text-zinc-400 shrink-0"></i>
+                </button>
+
+                <button data-on-click="toggle-theme" id="theme-toggle-btn" class="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 bg-white hover:bg-slate-50 border border-[#E2E8F0] shadow-2xs dark:bg-obsidian-card dark:text-zinc-300 dark:border-obsidian-border dark:hover:bg-obsidian-panel transition" title="Переключить светлую/темную тему" aria-label="Переключить тему">
+                    <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+                    <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
+                </button>
+
+                <!-- Бейдж баланса кредитов -->
+                <button data-on-click="open-account-entry" id="header-credits-badge" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:text-amber-300 dark:border-amber-500/30 transition" title="Войдите, чтобы получить +10 бесплатных кредитов">
+                    <span id="header-credits-text" class="font-mono">Гость (0 кред.)</span>
+                </button>
+
+                <button data-on-click="open-account-entry" id="header-auth-btn" class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-2xs transition" title="Личный кабинет">
+                    <i data-lucide="user" class="w-3.5 h-3.5 shrink-0"></i>
+                    <span id="header-auth-label" class="hidden sm:inline max-w-[120px] truncate">Войти</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- =====================================================================
+         ОСНОВНАЯ РАБОЧАЯ ОБЛАСТЬ
+    ===================================================================== -->
+    <main id="analyzer-main" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+
+        <!-- Заголовок рабочей зоны -->
+        <section class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div class="space-y-1.5">
+                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-zinc-50">
+                    Проверка текста и кода на искусственный интеллект
+                </h1>
+                <p class="text-sm text-slate-500 dark:text-zinc-400 max-w-2xl">
+                    Анализ учебного кода (C++, Python, Pascal, JS, HTML) и текста с проверкой понимания автором.
+                    <span class="block mt-1 text-xs text-amber-700 dark:text-amber-400 font-medium">
+                        Важно: алгоритмы и ИИ могут ошибаться — оценка носит вероятностный характер, итоговое решение всегда остается за преподавателем.
+                    </span>
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
+                <button data-on-click="open-student-submit-modal" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold shadow-sm shadow-emerald-600/20 transition">
+                    <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+                    <span>Я студент — сдать по коду</span>
+                </button>
+                <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-slate-500 dark:text-zinc-400 border border-[#E2E8F0] shadow-2xs dark:bg-obsidian-card dark:border-obsidian-border">
+                    <i data-lucide="lock" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>
+                    Приватная обработка в браузере
+                </span>
+            </div>
+        </section>
+
+        <!-- Секция ввода: Редактор / Drag-and-Drop / Фото OCR (8 кол.) + Медиатека (4 кол.) -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- Левая часть: Карточка загрузки данных (8 колонок) -->
+            <div class="lg:col-span-8 bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border shadow-sm overflow-hidden flex flex-col">
+
+                <!-- Переключатель способов загрузки -->
+                <div class="px-4 py-3 border-b border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/70 dark:bg-obsidian-panel/60 flex flex-wrap items-center justify-between gap-3">
+                    <div class="inline-flex items-center p-1 rounded-xl bg-slate-200/70 dark:bg-obsidian-bg border border-[#E2E8F0] dark:border-obsidian-border">
+                        <button id="tab-btn-editor" data-on-click="switch-input-tab-editor" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-obsidian-card text-slate-900 dark:text-zinc-50 shadow-2xs transition">
+                            <i data-lucide="code-2" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400"></i>
+                            Редактор
+                        </button>
+                        <button id="tab-btn-upload" data-on-click="switch-input-tab-upload" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 transition">
+                            <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+                            Файлы
+                        </button>
+                        <button id="tab-btn-ocr" data-on-click="switch-input-tab-ocr" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 transition">
+                            <i data-lucide="camera" class="w-3.5 h-3.5 text-rose-500"></i>
+                            Фото / OCR
+                        </button>
+                    </div>
+
+                    <div class="flex items-center gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
+                        <span class="hidden sm:inline">Вставить скриншот:</span>
+                        <kbd class="px-1.5 py-0.5 rounded bg-white dark:bg-obsidian-bg border border-[#E2E8F0] dark:border-obsidian-border font-mono text-[10px] text-slate-700 dark:text-zinc-300">Ctrl / Cmd + V</kbd>
+                    </div>
+                </div>
+
+                <!-- Панель 4 тестовых пресетов -->
+                <div class="px-4 py-2.5 border-b border-slate-100 dark:border-obsidian-border/80 bg-white dark:bg-obsidian-card flex items-center gap-1.5 flex-wrap">
+                    <span class="text-[11px] font-medium text-slate-400 dark:text-zinc-500 mr-1">Примеры:</span>
+                    <button data-on-click="load-preset-cpp-human" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-emerald-50/80 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/25 transition">
+                        👨‍💻 Информатика C++ (Человек)
+                    </button>
+                    <button data-on-click="load-preset-py-ai" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-rose-50/80 hover:bg-rose-100 text-rose-700 border border-rose-200/80 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/25 transition">
+                        🤖 Информатика Python (ИИ)
+                    </button>
+                    <button data-on-click="load-preset-ai-text" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-rose-50/80 hover:bg-rose-100 text-rose-700 border border-rose-200/80 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/25 transition">
+                        📝 100% ИИ-текст
+                    </button>
+                    <button data-on-click="load-preset-mixed" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-amber-50/80 hover:bg-amber-100 text-amber-800 border border-amber-200/80 dark:bg-amber-500/10 dark:hover:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/25 transition">
+                        ⚖️ Смешанный код + ИИ
+                    </button>
+                </div>
+
+                <!-- Вкладка 1: Текстовый / Кодовый редактор -->
+                <div id="tab-panel-editor" class="p-4 sm:p-5 flex flex-col gap-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span id="current-doc-name" class="text-xs font-semibold text-slate-700 dark:text-zinc-200 bg-slate-100 dark:bg-obsidian-panel px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-obsidian-border truncate max-w-[240px]">solution.cpp</span>
+                            <span id="live-type-badge" class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/70 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30">Код: C++</span>
+                        </div>
+                        <button data-on-click="clear-editor" class="text-xs text-slate-400 hover:text-rose-600 dark:text-zinc-500 dark:hover:text-rose-400 flex items-center gap-1 transition">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Очистить
+                        </button>
+                    </div>
+
+                    <textarea id="source-input" data-on-input="handle-editor-input" placeholder="Вставьте сюда код (C++, Python, Pascal, Java, JS, HTML) или текст статьи... Также можно нажать Ctrl+V / Cmd+V, чтобы распознать скриншот прямо из буфера обмена." class="w-full h-72 sm:h-80 p-4 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-bg focus:bg-white dark:focus:bg-obsidian-bg focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition resize-y font-mono text-xs sm:text-[13px] leading-relaxed text-slate-800 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600"></textarea>
+
+                    <!-- Нижняя панель редактора -->
+                    <div class="pt-2 border-t border-slate-100 dark:border-obsidian-border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-zinc-400">
+                            <span>Символов: <strong id="stat-chars" class="text-slate-800 dark:text-zinc-200 font-mono">0</strong></span>
+                            <span>Слов: <strong id="stat-words" class="text-slate-800 dark:text-zinc-200 font-mono">0</strong></span>
+                            <span>Строк: <strong id="stat-lines" class="text-slate-800 dark:text-zinc-200 font-mono">0</strong></span>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <button data-on-click="save-current-to-library" class="px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-panel hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                                <i data-lucide="bookmark-plus" class="w-4 h-4 text-slate-400"></i>
+                                <span>В медиатеку</span>
+                            </button>
+                            <button id="run-analysis-btn" data-on-click="run-analysis" class="flex-1 sm:flex-initial px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white text-sm font-semibold shadow-sm shadow-indigo-600/20 flex items-center justify-center gap-2 transition">
+                                <i data-lucide="scan-search" class="w-4 h-4"></i>
+                                <span>Проверить на ИИ</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Вкладка 2: Зона Drag-and-Drop для файлов -->
+                <div id="tab-panel-upload" class="hidden p-6 sm:p-8">
+                    <div id="drop-zone" data-on-click="choose-file" data-input-id="file-upload-input" class="border-2 border-dashed border-slate-300 dark:border-zinc-700 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-2xl p-8 sm:p-10 text-center bg-slate-50/70 dark:bg-obsidian-bg/60 hover:bg-indigo-50/30 dark:hover:bg-indigo-500/5 transition cursor-pointer flex flex-col items-center justify-center">
+                        <input type="file" id="file-upload-input" class="hidden" multiple accept=".txt,.docx,.pdf,.py,.js,.ts,.html,.css,.cpp,.c,.h,.pas,.java,.png,.jpg,.jpeg,.webp" data-on-change="handle-files-selected">
+                        <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-3">
+                            <i data-lucide="file-up" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="text-sm sm:text-base font-semibold text-slate-900 dark:text-zinc-100 mb-1">Перетащите файлы сюда или нажмите для выбора</h3>
+                        <p class="text-xs text-slate-500 dark:text-zinc-400 max-w-md mb-5">
+                            Файлы читаются локально в браузере с сохранением всех пробелов, табуляции и синтаксиса кода.
+                        </p>
+                        <div class="flex flex-wrap items-center justify-center gap-1.5">
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border text-slate-600 dark:text-zinc-300">.txt</span>
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border text-blue-600 dark:text-blue-400">.docx</span>
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border text-rose-600 dark:text-rose-400">.pdf</span>
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border text-indigo-600 dark:text-indigo-400">.cpp / .c</span>
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border text-amber-600 dark:text-amber-400">.py</span>
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border text-emerald-600 dark:text-emerald-400">.pas</span>
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border text-yellow-600 dark:text-yellow-400">.js</span>
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border text-orange-600 dark:text-orange-400">.html</span>
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300">.png / .jpg / .webp</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Вкладка 3: Фото / Скриншот (OCR + Vision API) -->
+                <div id="tab-panel-ocr" class="hidden p-6 sm:p-8 space-y-4">
+                    <div class="border-2 border-dashed border-slate-300 dark:border-zinc-700 hover:border-rose-400 rounded-2xl p-6 sm:p-8 text-center bg-slate-50/70 dark:bg-obsidian-bg/60 transition">
+                        <input type="file" id="ocr-camera-input" class="hidden" accept="image/*" capture="environment" data-on-change="handle-photo-selected">
+                        <input type="file" id="ocr-gallery-input" class="hidden" accept=".png,.jpg,.jpeg,.webp,image/*" data-on-change="handle-photo-selected">
+                        <div class="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="scan-line" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="text-sm sm:text-base font-semibold text-slate-900 dark:text-zinc-100 mb-1">Распознавание текста и кода с фото или скриншота</h3>
+                        <p class="text-xs text-slate-500 dark:text-zinc-400 max-w-md mx-auto mb-5">
+                            Распознает рукопись в тетради, текст и код через <strong>Cloud Vision (1 кред.)</strong> или ваш <strong>Vision API (0 кред.)</strong> без исправления ошибок автора; для печатного текста доступен бесплатный <strong>Tesseract.js</strong>.
+                        </p>
+                        <div class="flex flex-wrap items-center justify-center gap-2.5">
+                            <button data-on-click="choose-file" data-input-id="ocr-gallery-input" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+                                <i data-lucide="image" class="w-4 h-4"></i> Выбрать фото / скриншот
+                            </button>
+                            <button data-on-click="choose-file" data-input-id="ocr-camera-input" class="px-4 py-2.5 rounded-xl bg-white dark:bg-obsidian-card hover:bg-slate-50 dark:hover:bg-obsidian-panel text-slate-700 dark:text-zinc-200 border border-[#E2E8F0] dark:border-obsidian-border text-xs font-semibold flex items-center gap-1.5 transition">
+                                <i data-lucide="camera" class="w-4 h-4 text-rose-500"></i> Снять на камеру
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Индикатор прогресса OCR -->
+                    <div id="ocr-progress-card" class="hidden p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border flex items-center gap-4">
+                        <img id="ocr-thumb" src="" alt="Предпросмотр снимка" class="w-14 h-14 rounded-lg object-cover border border-[#E2E8F0] dark:border-zinc-700 shrink-0">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center justify-between text-xs mb-1.5">
+                                <span id="ocr-status-label" class="font-semibold text-slate-800 dark:text-zinc-100 truncate">Распознавание...</span>
+                                <span id="ocr-percent-label" class="font-mono font-bold text-indigo-600 dark:text-indigo-400">0%</span>
+                            </div>
+                            <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden">
+                                <div id="ocr-bar" class="h-full bg-indigo-600 rounded-full transition-all duration-200" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Правая часть: Встроенная панель «Медиатека» (4 колонки) -->
+            <aside class="lg:col-span-4 bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border shadow-sm overflow-hidden flex flex-col max-h-[530px]">
+                <div class="px-4 py-3.5 border-b border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/70 dark:bg-obsidian-panel/60 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="folder-open" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                        <h2 class="font-semibold text-sm text-slate-900 dark:text-zinc-100">Медиатека</h2>
+                        <span id="library-count-badge" class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300">0</span>
+                    </div>
+                    <button data-on-click="choose-file" data-input-id="file-upload-input" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-0.5">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> Добавить
+                    </button>
+                </div>
+
+                <div class="px-4 py-2 border-b border-slate-100 dark:border-obsidian-border/70 flex items-center justify-between text-[11px] text-slate-400 dark:text-zinc-500">
+                    <span id="library-subtitle">Облачная медиатека аккаунта</span>
+                    <button id="library-clear-btn" data-on-click="clear-account-library" class="hidden hover:text-rose-600 dark:hover:text-rose-400 underline transition">Очистить</button>
+                </div>
+
+                <!-- Список документов Медиатеки -->
+                <div id="library-items-list" class="p-3 space-y-2 overflow-y-auto flex-1"></div>
+            </aside>
+        </section>
+
+        <!-- =================================================================
+             ЭКРАН ПРОГРЕССА АНАЛИЗА
+        ================================================================= -->
+        <section id="loading-panel" class="hidden bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border p-10 text-center shadow-sm">
+            <div class="max-w-md mx-auto flex flex-col items-center">
+                <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-4">
+                    <i data-lucide="loader-2" class="w-6 h-6 animate-spin"></i>
+                </div>
+                <h3 id="loading-title" class="text-base font-bold text-slate-900 dark:text-zinc-50 mb-1">Выполняется стилометрический анализ...</h3>
+                <p id="loading-subtitle" class="text-xs text-slate-500 dark:text-zinc-400 mb-5">Проверка информатических конструкций, операторов, комментариев, предлогов и ритма</p>
+                <div class="w-full h-1.5 bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+                    <div id="loading-progress" class="h-full bg-indigo-600 rounded-full transition-all duration-300" style="width: 30%"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================
+             ЭКРАН РЕЗУЛЬТАТОВ ЭКСПЕРТИЗЫ
+        ================================================================= -->
+        <section id="results-section" class="hidden space-y-6">
+
+            <!-- Верхняя строка отчета -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0] dark:border-obsidian-border">
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="text-xl font-bold tracking-tight text-slate-900 dark:text-zinc-50">Результаты экспертизы</h2>
+                        <span id="result-engine-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30">NeoScanAI Core</span>
+                    </div>
+                    <p id="result-meta-line" class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">Документ: —</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button data-on-click="open-share-modal" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+                        <i data-lucide="share" class="w-3.5 h-3.5"></i> Поделиться / AirDrop
+                    </button>
+                    <button data-on-click="download-text-report" class="px-3 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-card hover:bg-slate-50 dark:hover:bg-obsidian-panel text-xs font-medium text-slate-700 dark:text-zinc-200 flex items-center gap-1.5 transition">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i> Отчет .txt
+                    </button>
+                    <button data-on-click="copy-json-report" class="px-3 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-card hover:bg-slate-50 dark:hover:bg-obsidian-panel text-xs font-medium text-slate-700 dark:text-zinc-200 flex items-center gap-1.5 transition">
+                        <i data-lucide="braces" class="w-3.5 h-3.5"></i> JSON
+                    </button>
+                </div>
+            </div>
+
+            <!-- 1. ГЛАВНАЯ КАРТОЧКА РЕЗУЛЬТАТА -->
+            <div class="bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border shadow-sm p-6 space-y-6">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                    <div class="lg:col-span-6 flex flex-col sm:flex-row items-center gap-6">
+                        <div class="relative w-36 h-36 shrink-0 flex items-center justify-center">
+                            <svg class="w-full h-full -rotate-90" viewBox="0 0 120 120">
+                                <circle cx="60" cy="60" r="50" class="stroke-slate-100 dark:stroke-zinc-800" stroke-width="10" fill="transparent"></circle>
+                                <circle id="score-gauge-arc" class="gauge-arc" cx="60" cy="60" r="50" stroke="#E11D48" stroke-width="10" stroke-dasharray="314.16" stroke-dashoffset="314.16" stroke-linecap="round" fill="transparent"></circle>
+                            </svg>
+                            <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                                <span id="score-number" class="text-3xl font-extrabold font-mono text-slate-900 dark:text-zinc-50">0%</span>
+                                <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">Вероятность ИИ</span>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2.5 text-center sm:text-left">
+                            <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                                <span id="verdict-pill" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">Вердикт</span>
+                                <span id="detected-kind-pill" class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-obsidian-panel text-slate-600 dark:text-zinc-300">Код</span>
+                            </div>
+                            <p class="text-xs text-slate-500 dark:text-zinc-400">Автоматическая оценка описывает признаки стиля. Решение о работе принимает преподаватель.</p>
+                            <p id="verdict-description" class="text-xs sm:text-sm text-slate-600 dark:text-zinc-300 leading-relaxed"></p>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-6 lg:border-l lg:border-[#E2E8F0] dark:lg:border-obsidian-border lg:pl-6 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
+                                <i data-lucide="bar-chart-3" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400"></i>
+                                Декомпозиция признаков (Explainable AI)
+                            </h3>
+                            <span class="text-[11px] text-slate-400 dark:text-zinc-500">Вклад в оценку</span>
+                        </div>
+                        <div id="xai-factors-container" class="space-y-2.5"></div>
+                    </div>
+                </div>
+
+                <!-- 3-цветная полоса распределения -->
+                <div class="pt-5 border-t border-slate-100 dark:border-obsidian-border space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+                        <span class="text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-rose-600"></span>
+                            ИИ (&ge;65%): <strong id="dist-ai-label" class="font-mono">0%</strong>
+                        </span>
+                        <span class="text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                            Смешанный (36–64%): <strong id="dist-mixed-label" class="font-mono">0%</strong>
+                        </span>
+                        <span class="text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+                            Человек (&le;35%): <strong id="dist-human-label" class="font-mono">0%</strong>
+                        </span>
+                    </div>
+                    <div class="w-full h-2.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden flex">
+                        <div id="dist-ai-bar" class="bg-rose-600 h-full transition-all duration-700" style="width: 0%"></div>
+                        <div id="dist-mixed-bar" class="bg-amber-500 h-full transition-all duration-700" style="width: 0%"></div>
+                        <div id="dist-human-bar" class="bg-emerald-600 h-full transition-all duration-700" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600 dark:text-zinc-400">
+                    <div class="flex items-start gap-2.5">
+                        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"></i>
+                        <p class="leading-relaxed">
+                            <strong class="text-slate-800 dark:text-zinc-200">Фильтр синтаксиса активен:</strong> угловые скобки (<code class="font-mono">&lt;&gt;</code>), прямые кавычки (<code class="font-mono">""</code>), точки, запятые и точки с запятой полностью исключены из типографических штрафов.
+                        </p>
+                    </div>
+                    <span id="privacy-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30 font-semibold shrink-0 self-start sm:self-center">
+                        <i data-lucide="shield" class="w-3.5 h-3.5"></i> Локальный анализ
+                    </span>
+                </div>
+            </div>
+
+            <!-- 2. ПРОБЕЛЫ, ОПЕРАТОРЫ И ТИПОГРАФИКА + 3. ЛЕКСИКА И КОММЕНТАРИИ -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-6 bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border shadow-sm p-6 flex flex-col justify-between gap-4">
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <h3 class="font-bold text-sm sm:text-base text-slate-900 dark:text-zinc-50 flex items-center gap-2">
+                                    <i data-lucide="align-left" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                                    Пробелы, операторы и типографика
+                                </h3>
+                                <p class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">Проверка отступов, «слитков» операторов и исключение синтаксиса</p>
+                            </div>
+                            <span id="sterility-badge" class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-obsidian-panel text-slate-700 dark:text-zinc-200 border border-[#E2E8F0] dark:border-obsidian-border shrink-0">0%</span>
+                        </div>
+                        <div id="formatting-metrics-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                    </div>
+                    <div id="formatting-summary-box" class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">—</div>
+                </div>
+
+                <div class="lg:col-span-6 bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border shadow-sm p-6 flex flex-col justify-between gap-4">
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <h3 class="font-bold text-sm sm:text-base text-slate-900 dark:text-zinc-50 flex items-center gap-2">
+                                    <i data-lucide="message-square-text" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                                    Лексика, комментарии и предлоги
+                                </h3>
+                                <p class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">Именование переменных, учебные комментарии и речевые связки</p>
+                            </div>
+                            <span id="markers-count-pill" class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 shrink-0">0</span>
+                        </div>
+                        <div id="forensics-3part-container" class="space-y-3"></div>
+                    </div>
+                    <div class="pt-3 border-t border-slate-100 dark:border-obsidian-border">
+                        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2">Конкретные выявленные конструкции:</p>
+                        <div id="lexical-tags-container" class="flex flex-wrap gap-1.5"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. ДОПРОС АВТОРА -->
+            <div class="bg-white dark:bg-obsidian-card rounded-2xl border-2 border-indigo-200/80 dark:border-indigo-500/30 shadow-sm p-6 space-y-5">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-obsidian-border">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-indigo-600 text-white">Анти-копипаст</span>
+                            <h3 class="font-bold text-base text-slate-900 dark:text-zinc-50 flex items-center gap-1.5">
+                                <i data-lucide="user-check" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                                Допрос автора: Проверка понимания кода и текста
+                            </h3>
+                        </div>
+                        <p class="text-xs text-slate-500 dark:text-zinc-400 mt-1 max-w-3xl">
+                            Вопросы сформированы по конкретным функциям, циклам и переменным из документа с указанием строк. Введите ответ автора для проверки или откройте эталон.
+                        </p>
+                    </div>
+                    <button data-on-click="rotate-defense-questions" class="px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-obsidian-panel hover:bg-slate-100 dark:hover:bg-zinc-800 border border-[#E2E8F0] dark:border-obsidian-border text-xs font-semibold text-slate-700 dark:text-zinc-200 flex items-center gap-1.5 shrink-0 self-start md:self-auto transition">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Новые вопросы
+                    </button>
+                </div>
+                <div id="author-defense-container" class="space-y-4"></div>
+            </div>
+
+            <!-- 5. ОБРАТНАЯ ИНЖЕНЕРИЯ -->
+            <div class="bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border shadow-sm p-6 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-bold text-sm sm:text-base text-slate-900 dark:text-zinc-50 flex items-center gap-2">
+                            <i data-lucide="sparkles" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                            Обратная инженерия (Вероятные промпты пользователя)
+                        </h3>
+                        <p class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">Реконструкция запросов к нейросети, которыми могли быть сгенерированы фрагменты</p>
+                    </div>
+                    <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 self-start sm:self-auto">Reverse Engineering</span>
+                </div>
+                <div id="reverse-qa-container" class="space-y-3"></div>
+            </div>
+
+            <!-- 6. ПОСТРОЧНАЯ ПОДСВЕТКА -->
+            <div class="bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border shadow-sm p-6 space-y-4">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-obsidian-border">
+                    <div>
+                        <h3 class="font-bold text-sm sm:text-base text-slate-900 dark:text-zinc-50 flex items-center gap-2">
+                            <i data-lucide="highlighter" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                            Исходный текст и код с построчной цветовой подсветкой
+                        </h3>
+                        <p class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">Нажмите на любой фрагмент, чтобы раскрыть детальное техническое объяснение оценки</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5" id="segment-filter-pills">
+                        <button data-on-click="filter-segments-all" data-filter="all" class="seg-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 transition">Все</button>
+                        <button data-on-click="filter-segments-ai" data-filter="ai" class="seg-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 transition">ИИ (Красный)</button>
+                        <button data-on-click="filter-segments-mixed" data-filter="mixed" class="seg-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30 transition">Смешанный</button>
+                        <button data-on-click="filter-segments-human" data-filter="human" class="seg-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 transition">Человек (Зеленый)</button>
+                    </div>
+                </div>
+                <div id="highlighted-segments-container" class="space-y-3"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Подвал -->
+    <footer id="main-footer" class="mt-12 border-t border-[#E2E8F0] dark:border-obsidian-border bg-white/80 dark:bg-obsidian-card/50 py-6">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-zinc-400">
+            <div class="flex items-center gap-2">
+                <span class="font-bold text-slate-800 dark:text-zinc-200">NeoScanAI</span>
+                <span>•</span>
+                <span>Стилометрический анализатор текста и информатического кода</span>
+            </div>
+            <div class="flex items-center gap-4">
+                <button data-on-click="open-settings-modal" class="hover:text-indigo-600 dark:hover:text-indigo-400 underline">Настройки ИИ</button>
+                <button data-on-click="open-share-modal" class="hover:text-indigo-600 dark:hover:text-indigo-400 underline">Поделиться</button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- МОДАЛКА 1: НАСТРОЙКИ ИИ -->
+    <div id="settings-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+            <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/70 dark:bg-obsidian-panel/70 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                        <i data-lucide="cpu" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-sm text-slate-900 dark:text-zinc-50">Настройки ИИ и защита данных</h3>
+                        <p class="text-[11px] text-slate-500 dark:text-zinc-400">Локальный движок Core v5, облачный Cloud Auto или собственный API-ключ</p>
+                    </div>
+                </div>
+                <button data-on-click="close-settings-modal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-5 text-xs sm:text-sm">
+                <div class="space-y-2.5">
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Режим работы анализатора</label>
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border cursor-pointer hover:bg-slate-50 dark:hover:bg-obsidian-panel transition">
+                        <input type="radio" name="ai-mode" value="local" data-on-change="on-ai-mode-radio-change" class="mt-1 accent-indigo-600">
+                        <div class="space-y-0.5">
+                            <div class="font-semibold text-slate-900 dark:text-zinc-100 flex flex-wrap items-center gap-2">
+                                Встроенный движок (NeoScanAI Core — мгновенно и офлайн)
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30">0 кред.</span>
+                            </div>
+                            <p class="text-xs text-slate-500 dark:text-zinc-400">Точный оффлайн-анализ информатических паттернов (C++, Python, Pascal, JS, HTML), операторных «слитков» и предлогов без отправки кода в сеть.</p>
+                        </div>
+                    </label>
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border cursor-pointer hover:bg-slate-50 dark:hover:bg-obsidian-panel transition">
+                        <input type="radio" name="ai-mode" value="cloud_free" data-on-change="on-ai-mode-radio-change" class="mt-1 accent-indigo-600">
+                        <div class="space-y-0.5">
+                            <div class="font-semibold text-slate-900 dark:text-zinc-100 flex flex-wrap items-center gap-2">
+                                Встроенный облачный ИИ (Cloud Auto с авторезервом)
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/30">⚡ 1 кред.</span>
+                            </div>
+                            <p class="text-xs text-slate-500 dark:text-zinc-400">Облачный анализ со строгим техническим промптом и автоматическим переключением на бесплатный Core v5 при нехватке кредитов или таймауте.</p>
+                        </div>
+                    </label>
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border cursor-pointer hover:bg-slate-50 dark:hover:bg-obsidian-panel transition">
+                        <input type="radio" name="ai-mode" value="custom" data-on-change="on-ai-mode-radio-change" class="mt-1 accent-indigo-600">
+                        <div class="space-y-0.5">
+                            <div class="font-semibold text-slate-900 dark:text-zinc-100 flex flex-wrap items-center gap-2">
+                                Свой API-ключ (OpenAI / OpenRouter / Gemini / Groq / Custom URL)
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30">0 кред.</span>
+                            </div>
+                            <p class="text-xs text-slate-500 dark:text-zinc-400">Подключите любую OpenAI-совместимую модель. Запрос идёт напрямую выбранному провайдеру. Используйте обезличенные материалы.</p>
+                        </div>
+                    </label>
+                </div>
+
+                <div id="custom-api-fields" class="hidden p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-3.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Провайдер</label>
+                            <select id="cfg-provider" data-on-change="apply-provider-preset" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-xs text-slate-800 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                                <option value="openai">OpenAI</option>
+                                <option value="openrouter">OpenRouter</option>
+                                <option value="gemini">Google Gemini (OpenAI-compat)</option>
+                                <option value="groq">Groq</option>
+                                <option value="custom">Custom OpenAI-compatible Endpoint</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Модель</label>
+                            <input id="cfg-model" type="text" placeholder="gpt-4o-mini" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-xs font-mono text-slate-800 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">Endpoint URL</label>
+                        <input id="cfg-endpoint" type="url" placeholder="https://api.openai.com/v1/chat/completions" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-xs font-mono text-slate-800 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">API-ключ (до перезагрузки страницы)</label>
+                        <div class="relative">
+                            <input id="cfg-apikey" type="password" autocomplete="off" placeholder="sk-..." class="w-full pl-3 pr-20 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-xs font-mono text-slate-800 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                            <button type="button" data-on-click="toggle-key-visibility" class="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-[11px] text-slate-600 dark:text-zinc-300">Показать</button>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span id="test-conn-status" class="text-xs text-slate-500 dark:text-zinc-400"></span>
+                        <button type="button" data-on-click="test-custom-api-connection" class="px-3.5 py-1.5 rounded-lg bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border hover:border-indigo-500 text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5 transition">
+                            <i data-lucide="plug-zap" class="w-3.5 h-3.5"></i> Проверить соединение
+                        </button>
+                    </div>
+                </div>
+
+                <div class="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/25 flex items-center justify-between gap-4">
+                    <div class="space-y-0.5">
+                        <div class="text-xs font-bold text-emerald-950 dark:text-emerald-200 flex items-center gap-1.5">
+                            <i data-lucide="shield-alert" class="w-4 h-4 text-emerald-600 dark:text-emerald-400"></i>
+                            Автомаскирование ПДн перед отправкой в API
+                        </div>
+                        <p class="text-[11px] text-emerald-900/80 dark:text-emerald-300/80">Скрывает email, номера телефонов, 12-значные ИИН и номера банковских карт перед отправкой в облачную модель.</p>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input id="cfg-mask-pii" type="checkbox" checked class="sr-only peer">
+                        <div class="w-10 h-5 bg-slate-300 dark:bg-zinc-700 peer-checked:bg-emerald-600 rounded-full after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+                    </label>
+                </div>
+
+                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border flex items-start gap-2.5">
+                    <i data-lucide="shield-check" class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5"></i>
+                    <div class="space-y-0.5">
+                        <div class="text-xs font-bold text-slate-800 dark:text-zinc-100">Серверная защита Cloud Auto активна</div>
+                        <p class="text-[11px] text-slate-500 dark:text-zinc-400">Системный промпт, проверка прав и списание кредитов выполняются строго на сервере (Supabase Edge Function) и не передаются из браузера.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-4 border-t border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/70 dark:bg-obsidian-panel/70 flex items-center justify-end gap-2">
+                <button data-on-click="close-settings-modal" class="px-4 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-card text-xs font-semibold text-slate-700 dark:text-zinc-200">Отмена</button>
+                <button data-on-click="save-settings" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition">Сохранить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА 2: ПОДЕЛИТЬСЯ -->
+    <div id="share-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+            <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/70 dark:bg-obsidian-panel/70 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="share-2" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                    <h3 class="font-bold text-sm text-slate-900 dark:text-zinc-50">Поделиться: AirDrop, ссылка и QR</h3>
+                </div>
+                <button data-on-click="close-share-modal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-5 text-xs">
+                <div id="share-https-notice" class="hidden p-3 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-200 flex items-start gap-2">
+                    <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                    <span>Страница открыта локально. Нативный AirDrop и камера смартфона работают по HTTPS.</span>
+                </div>
+
+                <div class="space-y-2">
+                    <p class="font-bold text-slate-800 dark:text-zinc-100 flex items-center gap-1.5">
+                        <i data-lucide="radio" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                        Отправить через AirDrop / Системное меню
+                    </p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button data-on-click="native-share-link" class="px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold flex items-center justify-center gap-2 shadow-sm transition">
+                            <i data-lucide="send" class="w-4 h-4"></i>
+                            <span>AirDrop / Мессенджер</span>
+                        </button>
+                        <button data-on-click="native-share-report-file" class="px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-zinc-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-zinc-900 font-semibold flex items-center justify-center gap-2 transition">
+                            <i data-lucide="file-up" class="w-4 h-4"></i>
+                            <span>Файл отчета (.txt) по AirDrop</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-semibold text-slate-700 dark:text-zinc-200">Формат ссылки:</span>
+                        <div class="inline-flex p-0.5 rounded-lg bg-slate-200/80 dark:bg-obsidian-bg">
+                            <button id="share-mode-site" data-on-click="set-share-url-mode-site" class="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-zinc-400 transition">Только сайт</button>
+                            <button id="share-mode-analysis" data-on-click="set-share-url-mode-analysis" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white dark:bg-obsidian-card text-slate-900 dark:text-zinc-100 shadow-2xs transition">С результатом</button>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input id="share-url-input" type="text" readonly class="flex-1 px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg font-mono text-[11px] text-slate-700 dark:text-zinc-300 outline-none">
+                        <button data-on-click="copy-share-url" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shrink-0 flex items-center gap-1.5 transition">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i> Копировать
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-zinc-400">
+                        Текущий документ и итоги проверки кодируются в ссылку (<code class="font-mono">#share=...</code>) и автоматически открываются на другом устройстве.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center pt-1">
+                    <div class="p-4 rounded-xl bg-white dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border flex flex-col items-center text-center gap-2">
+                        <div id="qrcode-box" class="qr-wrapper bg-white p-2 rounded-xl border border-slate-100"></div>
+                        <span class="text-[11px] text-slate-500 dark:text-zinc-400">Отсканируйте камерой телефона</span>
+                    </div>
+                    <div class="space-y-2.5">
+                        <p class="font-semibold text-slate-800 dark:text-zinc-200">Отчет и перенос сессии:</p>
+                        <button data-on-click="download-text-report" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-panel hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-semibold flex items-center justify-center gap-1.5 transition">
+                            <i data-lucide="file-text" class="w-3.5 h-3.5 text-indigo-600"></i> Скачать отчет (.txt)
+                        </button>
+                        <button data-on-click="export-library-json" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-panel hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-semibold flex items-center justify-center gap-1.5 transition">
+                            <i data-lucide="download-cloud" class="w-3.5 h-3.5 text-emerald-600"></i> Экспорт Медиатеки (.json)
+                        </button>
+                        <button data-on-click="choose-file" data-input-id="import-library-input" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-panel hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-semibold flex items-center justify-center gap-1.5 transition">
+                            <i data-lucide="upload-cloud" class="w-3.5 h-3.5 text-amber-600"></i> Импорт Медиатеки (.json)
+                        </button>
+                        <input type="file" id="import-library-input" class="hidden" accept=".json" data-on-change="import-library-json">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА 3: АВТОРИЗАЦИЯ (EMAIL + ПАРОЛЬ + СБРОС) -->
+    <div id="auth-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border max-w-md w-full shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/70 dark:bg-obsidian-panel/70 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="shield-check" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                    <h3 id="auth-modal-title" class="font-bold text-sm text-slate-900 dark:text-zinc-50">Вход в NeoScanAI</h3>
+                </div>
+                <button data-on-click="close-auth-modal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-4 text-xs">
+                <div id="auth-tabs" class="grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-obsidian-bg border border-[#E2E8F0] dark:border-obsidian-border">
+                    <button id="auth-tab-login" data-on-click="switch-auth-view-login" class="py-1.5 rounded-lg font-semibold bg-white dark:bg-obsidian-card text-slate-900 dark:text-zinc-100 shadow-2xs transition">Вход</button>
+                    <button id="auth-tab-register" data-on-click="switch-auth-view-register" class="py-1.5 rounded-lg font-semibold text-slate-500 dark:text-zinc-400 transition">Регистрация</button>
+                </div>
+
+                <!-- ВХОД -->
+                <form id="form-login" data-on-submit="handle-login" class="space-y-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-zinc-300 mb-1">Email</label>
+                        <input id="login-email" type="email" required placeholder="teacher@mail.ru" class="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-bg text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="font-semibold text-slate-700 dark:text-zinc-300">Пароль</label>
+                            <button type="button" data-on-click="switch-auth-view-forgot" class="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline">Забыли пароль?</button>
+                        </div>
+                        <input id="login-password" type="password" required placeholder="••••••••" class="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-bg text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                    </div>
+                    <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-sm transition">Войти в кабинет</button>
+                </form>
+
+                <!-- РЕГИСТРАЦИЯ -->
+                <form id="form-register" data-on-submit="handle-register" class="hidden space-y-3">
+                    <div class="grid gap-2.5">
+                        <div>
+                            <label class="block font-semibold text-slate-700 dark:text-zinc-300 mb-1">Имя</label>
+                            <input id="reg-name" maxlength="120" type="text" required placeholder="Айгуль" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-bg text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                        </div>
+
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-zinc-300 mb-1">Email (придет письмо подтверждения)</label>
+                        <input id="reg-email" type="email" required placeholder="teacher@mail.ru" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-bg text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-zinc-300 mb-1">Пароль (от 6 символов)</label>
+                        <input id="reg-password" type="password" minlength="6" required placeholder="••••••••" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-bg text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                    </div>
+                    <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-sm transition">Создать аккаунт</button>
+                </form>
+
+                <!-- ЗАБЫЛИ ПАРОЛЬ -->
+                <form id="form-forgot" data-on-submit="handle-forgot-password" class="hidden space-y-3">
+                    <p class="text-[11px] text-slate-500 dark:text-zinc-400">Отправим ссылку для сброса пароля на вашу почту.</p>
+                    <div>
+                        <label class="block font-semibold text-slate-700 dark:text-zinc-300 mb-1">Ваш Email</label>
+                        <input id="forgot-email" type="email" required placeholder="teacher@mail.ru" class="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-bg text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                    </div>
+                    <button type="submit" id="forgot-submit-btn" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-sm transition">Отправить письмо</button>
+                    <button type="button" data-on-click="switch-auth-view-login" class="w-full py-1 text-slate-500 hover:text-indigo-600">← Назад ко входу</button>
+                </form>
+
+                <!-- НОВЫЙ ПАРОЛЬ ПОСЛЕ ПЕРЕХОДА ПО ССЫЛКЕ ИЗ ПИСЬМА -->
+                <form id="form-recovery" data-on-submit="handle-recovery-password-submit" class="hidden space-y-3">
+                    <div class="p-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/30 text-indigo-800 dark:text-indigo-200 flex items-start gap-2">
+                        <i data-lucide="key-round" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                        <span id="recovery-email-hint">Ссылка подтверждена. Придумайте и сохраните новый пароль для вашего аккаунта.</span>
+                    </div>
+                    <div>
+                        <label for="recovery-new-pass" class="block font-semibold text-slate-700 dark:text-zinc-300 mb-1">Новый пароль (от 6 символов)</label>
+                        <input id="recovery-new-pass" type="password" minlength="6" required autocomplete="new-password" placeholder="••••••••" class="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-bg text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label for="recovery-confirm-pass" class="block font-semibold text-slate-700 dark:text-zinc-300 mb-1">Повторите новый пароль</label>
+                        <input id="recovery-confirm-pass" type="password" minlength="6" required autocomplete="new-password" placeholder="••••••••" class="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-bg text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                    </div>
+                    <button type="submit" id="recovery-submit-btn" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm transition">Сохранить новый пароль</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА 4: ЛИЧНЫЙ КАБИНЕТ -->
+    <div id="cabinet-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border max-w-md w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+            <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/70 dark:bg-obsidian-panel/70 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div id="cab-avatar" class="w-10 h-10 rounded-xl bg-indigo-600 text-white font-bold text-sm flex items-center justify-center">U</div>
+                    <div>
+                        <h3 id="cab-name" class="font-bold text-sm text-slate-900 dark:text-zinc-50">Пользователь</h3>
+                        <p id="cab-meta" class="text-[11px] text-slate-500 dark:text-zinc-400">email • Роль</p>
+                    </div>
+                </div>
+                <button data-on-click="close-cabinet-modal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-4 text-xs">
+                <div class="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/30 flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
+                    <i data-lucide="cloud" class="w-4 h-4 shrink-0"></i>
+                    <span>Облачная синхронизация Медиатеки активна</span>
+                </div>
+
+                <!-- Секция: Баланс и промокоды -->
+                <div class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-3.5">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-slate-800 dark:text-zinc-100 flex items-center gap-1.5">
+                            <i data-lucide="zap" class="w-4 h-4 text-amber-500"></i>
+                            Баланс и промокоды
+                        </span>
+                        <span class="text-[10px] text-slate-400 dark:text-zinc-500">Cloud: 1 кред. • OCR: 1 кред.</span>
+                    </div>
+
+                    <div class="p-3.5 rounded-xl bg-white dark:bg-obsidian-bg border border-[#E2E8F0] dark:border-obsidian-border flex items-center justify-between">
+                        <div>
+                            <div class="text-[11px] text-slate-500 dark:text-zinc-400">Доступно кредитов</div>
+                            <div id="cab-credits-count" class="text-2xl font-extrabold font-mono text-slate-900 dark:text-zinc-50">0</div>
+                        </div>
+                        <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                            <i data-lucide="coins" class="w-5 h-5"></i>
+                        </div>
+                    </div>
+                    <!-- Секция: Мои классы и контрольные (только для роли Преподаватель) -->
+                    <!-- Секция: Админ-панель (видна только @gmail.com) -->
+                <div id="cab-admin-section" class="hidden p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-rose-200/80 dark:border-rose-500/30 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-bold text-slate-900 dark:text-zinc-50 flex items-center gap-1.5">
+                            <i data-lucide="shield-alert" class="w-4 h-4 text-rose-600 dark:text-rose-400"></i>
+                            Админ-панель: Пользователи и токены
+                        </span>
+                        <div class="flex items-center gap-2">
+                            <span id="admin-users-count" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30">0 польз.</span>
+                            <button type="button" data-on-click="load-admin-users" class="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
+                                <i data-lucide="refresh-cw" class="w-3 h-3"></i> Обновить
+                            </button>
+                        </div>
+                    </div>
+
+                    <input id="admin-search-input" type="text" data-on-input="render-admin-users-table" placeholder="Поиск по имени, email или роли..." class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-xs text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+
+                    <div class="overflow-x-auto rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg max-h-72">
+                        <table class="w-full text-left border-collapse text-[11px]">
+                            <thead>
+                                <tr class="border-b border-[#E2E8F0] dark:border-obsidian-border bg-slate-50 dark:bg-obsidian-panel text-slate-500 dark:text-zinc-400">
+                                    <th class="py-2 px-2.5 font-semibold">Пользователь</th>
+                                    <th class="py-2 px-2 font-semibold">Роль</th>
+                                    <th class="py-2 px-2 font-semibold">Тесты / Работы</th>
+                                    <th class="py-2 px-2 font-semibold">Баланс</th>
+                                    <th class="py-2 px-2.5 font-semibold text-right">Токены / Роль</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-users-tbody" class="divide-y divide-slate-100 dark:divide-obsidian-border">
+                                <tr><td colspan="5" class="py-4 text-center text-slate-400">Загрузка...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div id="cab-teacher-section" class="hidden p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-indigo-200/80 dark:border-indigo-500/30 space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-bold text-slate-900 dark:text-zinc-50 flex items-center gap-1.5">
+                            <i data-lucide="graduation-cap" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                            Мои классы и контрольные
+                        </span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30">Преподаватель</span>
+                    </div>
+
+                    <!-- Создание новой комнаты -->
+                    <form data-on-submit="create-assignment-room" class="p-3 rounded-xl bg-white dark:bg-obsidian-bg border border-[#E2E8F0] dark:border-obsidian-border space-y-2.5">
+                        <div class="text-[11px] font-semibold text-slate-600 dark:text-zinc-300">Создать комнату для сдачи работы</div>
+                        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                            <input id="room-create-title" maxlength="160" type="text" required placeholder="Например: Контрольная №2 (C++ Циклы)" class="sm:col-span-7 px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-panel text-xs text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                            <select id="room-create-timer" class="sm:col-span-3 px-2.5 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-panel text-xs text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                                <option value="2">2 мин</option>
+                                <option value="3" selected>3 мин</option>
+                                <option value="5">5 мин</option>
+                            </select>
+                            <button type="submit" id="room-create-btn" class="sm:col-span-2 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition">Создать</button>
+                        </div>
+                        <div>
+                            <label for="room-create-task" class="block text-[11px] font-medium text-slate-500 dark:text-zinc-400 mb-1">
+                                Условие задачи или тема эссе <span class="text-slate-400 dark:text-zinc-500">(необязательно)</span>
+                            </label>
+                            <textarea id="room-create-task" maxlength="8000" rows="3" placeholder="Опишите условие задачи, входные/выходные данные или тему эссе, которую увидит ученик после ввода кода комнаты..." class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-panel text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 outline-none focus:border-indigo-500 resize-y"></textarea>
+                        </div>
+                        <div class="space-y-2">
+                            <input id="room-create-photo" type="file" accept="image/*" class="hidden" data-on-change="handle-room-task-photo-change">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <button type="button" data-on-click="choose-file" data-input-id="room-create-photo" class="px-3 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50 dark:bg-obsidian-panel hover:bg-slate-100 dark:hover:bg-zinc-800 text-[11px] font-semibold text-slate-700 dark:text-zinc-200 flex items-center gap-1.5 transition">
+                                    <i data-lucide="image-plus" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400"></i>
+                                    <span>Прикрепить фото задания</span>
+                                </button>
+                                <span class="text-[10px] text-slate-400 dark:text-zinc-500">PNG/JPG/WEBP или Ctrl+V скриншот</span>
+                            </div>
+                            <div id="room-create-photo-preview-wrap" class="hidden p-2 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border flex items-center justify-between gap-2.5">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <img id="room-create-photo-preview" src="" alt="Фото задания" data-on-click="open-task-image-lightbox" class="w-12 h-12 rounded-lg object-cover border border-[#E2E8F0] dark:border-zinc-700 cursor-zoom-in shrink-0">
+                                    <div class="min-w-0">
+                                        <div class="text-[11px] font-semibold text-slate-800 dark:text-zinc-100 truncate">Фото задания прикреплено</div>
+                                        <div id="room-create-photo-info" class="text-[10px] text-slate-500 dark:text-zinc-400 truncate">Готово к отправке</div>
+                                    </div>
+                                </div>
+                                <button type="button" data-on-click="clear-room-task-photo" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition shrink-0" title="Удалить фото">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+
+                    <!-- Список комнат -->
+                    <div class="space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-[11px] font-semibold text-slate-600 dark:text-zinc-300">Ваши комнаты</span>
+                            <div class="flex items-center gap-2.5">
+                                <button type="button" data-on-click="export-all-teacher-rooms-excel" id="btn-export-all-excel" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 text-[11px] font-semibold flex items-center gap-1 transition" title="Скачать решения из всех комнат в Excel (.xlsx)">
+                                    <i data-lucide="file-spreadsheet" class="w-3 h-3"></i> Все в Excel
+                                </button>
+                                <button type="button" data-on-click="load-teacher-rooms" class="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
+                                    <i data-lucide="refresh-cw" class="w-3 h-3"></i> Обновить
+                                </button>
+                            </div>
+                        </div>
+                        <div id="teacher-rooms-list" class="space-y-2 max-h-44 overflow-y-auto pr-1">
+                            <div class="text-[11px] text-slate-400 dark:text-zinc-500 py-2">Загрузка комнат...</div>
+                        </div>
+                    </div>
+
+                    <!-- Таблица сданных работ выбранной комнаты -->
+                    <div id="teacher-submissions-panel" class="hidden pt-3 border-t border-slate-200/70 dark:border-obsidian-border space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span id="teacher-submissions-title" class="text-[11px] font-bold text-slate-800 dark:text-zinc-100 truncate">Сданные работы</span>
+                                <span id="teacher-submissions-count" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 shrink-0">0</span>
+                            </div>
+                            <button type="button" data-on-click="export-room-submissions-excel" id="btn-export-room-excel" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center gap-1.5 shadow-2xs shrink-0 transition" title="Скачать все решения этой комнаты в таблицу Excel (.xlsx)">
+                                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                                <span>Скачать Excel (.xlsx)</span>
+                            </button>
+                        </div>
+                        <div class="overflow-x-auto rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg">
+                            <table class="w-full text-left border-collapse text-[11px]">
+                                <thead>
+                                    <tr class="border-b border-[#E2E8F0] dark:border-obsidian-border bg-slate-50 dark:bg-obsidian-panel text-slate-500 dark:text-zinc-400">
+                                        <th class="py-2 px-2.5 font-semibold">ФИО</th>
+                                        <th class="py-2 px-2 font-semibold">Группа</th>
+                                        <th class="py-2 px-2 font-semibold">Статус</th>
+                                        <th class="py-2 px-2.5 font-semibold text-right">Действие</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="teacher-submissions-tbody" class="divide-y divide-slate-100 dark:divide-obsidian-border"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                </div>
+
+                <form data-on-submit="handle-change-password" class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-2.5">
+                    <div class="font-bold text-slate-800 dark:text-zinc-100">Сменить пароль</div>
+                    <input id="cab-new-pass" type="password" minlength="6" required placeholder="Новый пароль (от 6 символов)" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                    <button type="submit" class="px-4 py-1.5 rounded-lg bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold transition">Обновить пароль</button>
+                </form>
+            </div>
+
+            <div class="px-6 py-4 border-t border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/70 dark:bg-obsidian-panel/70 flex justify-end">
+                <button data-on-click="handle-logout" class="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 text-xs font-semibold flex items-center gap-1.5 transition">
+                    <i data-lucide="log-out" class="w-3.5 h-3.5"></i> Выйти из аккаунта
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- РЕЖИМ 5: ЧИСТЫЙ СФОКУСИРОВАННЫЙ ЭКРАН ЭКЗАМЕНА СТУДЕНТА (БЕЗ АНАЛИЗАТОРА И ПРЕСЕТОВ) -->
+    <section id="student-exam-view" class="hidden min-h-screen flex-1 flex flex-col bg-[#F8FAFC] dark:bg-obsidian-bg">
+        <!-- Минимальная шапка экзамена -->
+        <div class="sticky top-0 z-30 bg-white/95 dark:bg-obsidian-card/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-obsidian-border">
+            <div class="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-sm shrink-0">
+                        <i data-lucide="shield-check" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-sm sm:text-base tracking-tight text-slate-900 dark:text-zinc-50 truncate">NeoScanAI</span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 shrink-0">Экзамен</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 dark:text-zinc-400 hidden sm:block truncate">Защищенная среда сдачи работы с серверной проверкой</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 shrink-0">
+                    <span id="stu-timer-badge" class="hidden px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 font-mono text-xs font-bold">03:00</span>
+
+                    <button type="button" data-on-click="toggle-theme" class="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 bg-white hover:bg-slate-50 border border-[#E2E8F0] dark:bg-obsidian-panel dark:text-zinc-300 dark:border-obsidian-border transition" title="Переключить тему" aria-label="Переключить тему">
+                        <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+                        <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
+                    </button>
+
+                    <button type="button" data-on-click="exit-student-focus-mode" id="stu-switch-teacher-btn" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-[#E2E8F0] shadow-2xs dark:bg-obsidian-panel dark:text-zinc-200 dark:border-obsidian-border dark:hover:bg-zinc-800 transition">
+                        <i data-lucide="arrow-left" class="w-3.5 h-3.5 shrink-0"></i>
+                        <span class="hidden sm:inline">Перейти в режим преподавателя / анализатора</span>
+                        <span class="sm:hidden">Анализатор</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Центральная карточка экзамена -->
+        <div class="flex-1 flex items-start sm:items-center justify-center p-4 sm:p-6">
+            <div class="bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border max-w-2xl w-full shadow-lg overflow-hidden">
+                <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/70 dark:bg-obsidian-panel/70 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                            <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h1 id="stu-modal-title" class="font-bold text-sm sm:text-base text-slate-900 dark:text-zinc-50 truncate">Сдача работы по коду комнаты</h1>
+                            <p id="stu-modal-subtitle" class="text-[11px] text-slate-500 dark:text-zinc-400 truncate">Введите 10-символьный код от преподавателя</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-6 space-y-4 text-xs">
+                    <!-- ШАГ 1: Код комнаты -> Задание, ФИО, группа и поле решения -->
+                    <div id="stu-step-1" class="space-y-4">
+                        <div class="flex items-end gap-2">
+                            <div class="flex-1">
+                                <label for="stu-room-code" class="block font-semibold text-slate-700 dark:text-zinc-300 mb-1">Код комнаты (6 символов)</label>
+                                <input id="stu-room-code" type="text" maxlength="10" data-on-keydown="verify-room-on-enter" placeholder="Например: K7M92P3WQ4" class="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-bg font-mono uppercase tracking-wider text-sm text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                            </div>
+                            <button type="button" data-on-click="verify-student-room-code" id="stu-check-room-btn" class="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-zinc-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-zinc-900 font-semibold shrink-0 transition">Проверить код</button>
+                        </div>
+
+                        <div id="stu-room-info" class="hidden p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
+                            <span id="stu-room-info-text" class="font-semibold">Комната найдена</span>
+                            <span id="stu-room-time-text" class="font-mono text-[11px]">3 мин</span>
+                        </div>
+
+                        <div id="stu-defense-note" class="hidden p-3 rounded-xl bg-rose-50/80 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-800 dark:text-rose-200 text-[11px] flex items-start gap-2">
+                            <i data-lucide="shield-alert" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                            <span>После начала защиты сервер сохраняет работу и запускает таймер для трёх ответов.</span>
+                        </div>
+
+                        <!-- Блок открывается ТОЛЬКО после успешной проверки кода комнаты через RPC -->
+                        <div id="stu-work-area" class="hidden space-y-4">
+                            <div id="stu-task-card" class="hidden p-3.5 rounded-xl bg-indigo-50/80 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 space-y-2.5">
+                                <div class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                                    <i data-lucide="book-open" class="w-3.5 h-3.5 shrink-0"></i>
+                                    <span>Задание от преподавателя</span>
+                                </div>
+                                <div id="stu-task-text" class="hidden text-xs text-slate-800 dark:text-zinc-100 leading-relaxed whitespace-pre-wrap break-words max-h-56 overflow-y-auto pr-1"></div>
+                                <div id="stu-task-image-wrap" class="hidden space-y-1.5">
+                                    <img id="stu-task-image" src="" alt="Фото задания от преподавателя" data-on-click="open-task-image-lightbox" class="w-full max-h-72 object-contain rounded-xl border border-indigo-200/80 dark:border-indigo-500/30 bg-white dark:bg-obsidian-bg cursor-zoom-in">
+                                    <div class="text-[10px] text-indigo-600/80 dark:text-indigo-300/80 flex items-center gap-1">
+                                        <i data-lucide="zoom-in" class="w-3 h-3 shrink-0"></i>
+                                        <span>Нажмите на фото, чтобы открыть крупнее (вкладка не закроется)</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label for="stu-name" class="block font-semibold text-slate-700 dark:text-zinc-300 mb-1">ФИО студента</label>
+                                    <input id="stu-name" maxlength="120" type="text" placeholder="Иванов Иван" class="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-bg text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                                </div>
+                                <div>
+                                    <label for="stu-group" class="block font-semibold text-slate-700 dark:text-zinc-300 mb-1">Группа / Класс</label>
+                                    <input id="stu-group" maxlength="80" type="text" placeholder="ИС-21 или 10А" class="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-bg text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                                </div>
+                            </div>
+
+                            <div>
+                                <div class="flex items-center justify-between gap-2 mb-1">
+                                    <label for="stu-code-input" class="font-semibold text-slate-700 dark:text-zinc-300">Ваш код или текст работы</label>
+                                </div>
+                                <textarea id="stu-code-input" maxlength="25000" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Введите текст или код работы…" class="w-full h-56 p-3.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-bg font-mono text-xs sm:text-[13px] text-slate-800 dark:text-zinc-100 outline-none focus:border-indigo-500 resize-y"></textarea>
+                            </div>
+
+                            <button type="button" id="stu-start-defense-btn" data-on-click="start-student-defense" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-sm flex items-center justify-center gap-2 transition">
+                                <i data-lucide="play" class="w-4 h-4"></i>
+                                <span>Перейти к защите (3 вопроса на время)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- ШАГ 2: Защита (3 вопроса с сервера БЕЗ эталонов + таймер) -->
+                    <div id="stu-step-2" class="hidden space-y-4">
+                        <div class="p-3 rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-200 text-[11px]">
+                            Ответьте своими словами до окончания таймера. Ответы просмотрит преподаватель.
+                        </div>
+                        <div id="stu-questions-container" class="space-y-3"></div>
+                        <button type="button" data-on-click="submit-student-work" id="stu-submit-final-btn" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm flex items-center justify-center gap-2 transition">
+                            <i data-lucide="check-circle" class="w-4 h-4"></i>
+                            <span>Отправить работу преподавателю</span>
+                        </button>
+                    </div>
+
+                    <!-- ШАГ 3: Итог сдачи / Провал экзамена -->
+                    <div id="stu-step-3" class="hidden py-6 text-center space-y-4">
+                        <div id="stu-result-icon" class="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
+                            <i data-lucide="check-check" class="w-6 h-6"></i>
+                        </div>
+                        <h2 id="stu-result-title" class="text-base font-bold text-slate-900 dark:text-zinc-50">Работа успешно отправлена!</h2>
+                        <p id="stu-result-summary" class="text-xs text-slate-600 dark:text-zinc-300 max-w-md mx-auto leading-relaxed"></p>
+                        <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+                            <button type="button" id="stu-retry-submit" data-on-click="retry-student-submission" class="hidden px-4 py-2 rounded-xl bg-indigo-600 text-white font-semibold">Повторить отправку</button>
+                            <button type="button" data-on-click="reset-student-session" class="px-4 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-panel text-slate-700 dark:text-zinc-200 font-semibold transition">Сдать другую работу</button>
+                            <button type="button" data-on-click="exit-student-focus-mode" class="px-5 py-2 rounded-xl bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold transition">Перейти в режим анализатора</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ЛАЙТБОКС ДЛЯ УВЕЛИЧЕНИЯ ФОТО ЗАДАНИЯ (ВНУТРИ СТРАНИЦЫ, БЕЗ СРАБАТЫВАНИЯ АНТИЧИТА) -->
+    <div id="task-image-lightbox" data-on-click="close-lightbox-backdrop" class="fixed inset-0 z-[60] hidden bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="relative max-w-4xl w-full flex flex-col items-center gap-3">
+            <button type="button" data-on-click="close-task-image-lightbox" class="self-end px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                <i data-lucide="x" class="w-4 h-4"></i> Закрыть
+            </button>
+            <img id="task-image-lightbox-img" src="" alt="Увеличенное фото задания" class="max-h-[82vh] max-w-full rounded-2xl border border-white/15 shadow-2xl object-contain bg-white dark:bg-obsidian-card">
+        </div>
+    </div>
+    <!-- =====================================================================
+         СКРИПТ ПРИЛОЖЕНИЯ VERISCAN AI CORE v5.0
+    ===================================================================== -->
+    <dialog id="submission-dialog" class="w-[min(90vw,48rem)] max-h-[80vh] overflow-auto rounded-xl bg-white dark:bg-obsidian-card text-slate-800 dark:text-zinc-100 p-5 backdrop:bg-black/60">
+        <div class="flex items-center justify-between gap-4 mb-3">
+            <h2 id="submission-dialog-title" class="font-bold"></h2>
+            <button type="button" data-on-click="close-submission-dialog" class="rounded border px-3 py-1">Закрыть</button>
+        </div>
+        <pre id="submission-dialog-work" class="whitespace-pre-wrap break-words rounded-lg bg-slate-50 dark:bg-obsidian-bg p-3 text-xs"></pre>
+        <h3 class="font-semibold mt-4">Ответы на защиту</h3>
+        <ol id="submission-dialog-answers" class="list-decimal pl-5 space-y-2 my-3 text-sm"></ol>
+        <button type="button" data-on-click="analyze-current-submission" class="rounded-lg bg-indigo-600 text-white px-3 py-2 text-sm">Разобрать стиль локально</button>
+    </dialog>
+
+    <script src="assets/js/presets.js" defer></script>
+    <script src="assets/js/editor.js" defer></script>
+    <script src="assets/js/ocr.js" defer></script>
+    <script src="assets/js/analysis-core.js" defer></script>
+    <script src="assets/js/analysis.js" defer></script>
+    <script src="assets/js/results.js" defer></script>
+    <script src="assets/js/sharing.js" defer></script>
+    <script src="assets/js/settings.js" defer></script>
+    <script src="assets/js/ui.js" defer></script>
+    <script src="assets/js/supabase-client.js" defer></script>
+    <script src="assets/js/account.js" defer></script>
+    <script src="assets/js/classroom.js" defer></script>
+    <script src="assets/js/admin.js" defer></script>
+    <script src="assets/js/events.js" defer></script>
+</body>
+</html>
