@@ -189,6 +189,7 @@ async function createAssignmentRoom(e) {
     const titleEl = document.getElementById('room-create-title');
     const taskEl = document.getElementById('room-create-task');
     const title = titleEl.value.trim();
+    const strictExam = document.getElementById('room-strict-exam').checked;
     const taskDescription = (taskEl?.value || '').trim();
     const timeLimit = parseInt(document.getElementById('room-create-timer').value, 10) || 3;
     const btn = document.getElementById('room-create-btn');
@@ -205,7 +206,7 @@ async function createAssignmentRoom(e) {
         const room_code = generateRoomCode();
         const payload = {
             teacher_id: currentUser.id,
-            strict_exam: document.getElementById('room-strict-exam').checked,
+            strict_exam: strictExam,
             title,
             room_code,
             time_limit_minutes: timeLimit,
@@ -267,7 +268,7 @@ async function loadTeacherRooms() {
             <div class="p-2.5 rounded-xl border ${activeCls} flex flex-wrap items-start justify-between gap-2">
                 <div class="min-w-0 cursor-pointer flex-1" data-on-click="load-room-submissions" data-room-id="${escapeHtml(r.id)}" data-room-title="${escapeHtml(r.title)}" data-room-code="${escapeHtml(r.room_code)}">
                     <div class="font-semibold text-slate-900 dark:text-zinc-100 truncate">${escapeHtml(r.title)}</div>
-                    <div class="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">Код: <strong class="text-indigo-600 dark:text-indigo-400">${escapeHtml(r.room_code)}</strong> • ${Number(r.time_limit_minutes) || 3} мин</div>
+                    <div class="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">Код: <strong class="text-indigo-600 dark:text-indigo-400">${escapeHtml(r.room_code)}</strong> • ${Number(r.time_limit_minutes) || 3} мин • ${r.strict_exam ? 'Экзамен' : 'Учебная комната'}</div>
                     ${taskPreview ? `<div class="mt-1.5 text-[11px] text-slate-600 dark:text-zinc-300 bg-slate-50 dark:bg-obsidian-panel/70 border border-slate-200/70 dark:border-obsidian-border rounded-lg px-2 py-1 leading-snug"><span class="font-semibold text-indigo-600 dark:text-indigo-400">Задание:</span> ${escapeHtml(taskPreview)}</div>` : ''}
                     ${hasTaskImage ? `<div class="mt-1.5 flex items-center gap-2"><button type="button" data-on-click="open-teacher-room-photo" data-index="${idx}" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/30 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition"><i data-lucide="image" class="w-3 h-3"></i> Фото задания (просмотр)</button></div>` : ''}
                 </div>
@@ -751,6 +752,10 @@ async function verifyStudentRoomCode() {
             return showToast('Комната с таким кодом не найдена или закрыта', 'warning');
         }
 
+        if (typeof data.strict_exam !== 'boolean') {
+            return showToast('Сервер не передал режим комнаты. Сообщите преподавателю.', 'warning');
+        }
+
         document.getElementById('stu-room-info').classList.remove('hidden');
         document.getElementById('stu-room-info-text').textContent = `Комната: ${data.title}`;
         document.getElementById('stu-room-time-text').textContent = `Таймер: ${data.time_limit_minutes || 3} мин`;
@@ -783,7 +788,8 @@ async function verifyStudentRoomCode() {
             codeEl.value = '';
         }
         document.getElementById('stu-work-area')?.classList.remove('hidden');
-        document.getElementById('stu-defense-note')?.classList.remove('hidden');
+        const defenseNote = document.getElementById('stu-defense-note');
+        defenseNote.classList.toggle('hidden', !data.strict_exam);
 
         lucide.createIcons();
     } finally {
@@ -964,14 +970,19 @@ async function reportExamLeave() {
     }
 }
 
-for (const type of ['paste', 'drop', 'beforeinput']) {
+for (const type of ['keydown', 'paste', 'drop', 'beforeinput']) {
     document.addEventListener(type, event => {
         if (!classroomState.studentRoom?.strict_exam) return;
         if (!event.target.matches?.('#stu-code-input, #stu-questions-container input')) return;
+        if (type === 'keydown') {
+            const pasteShortcut = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'v';
+            const shiftInsert = event.shiftKey && event.key === 'Insert';
+            if (!pasteShortcut && !shiftInsert) return;
+        }
         if (type === 'beforeinput' && !['insertFromPaste', 'insertFromPasteAsQuotation', 'insertFromDrop'].includes(event.inputType)) return;
         event.preventDefault();
         if (type !== 'beforeinput') showToast('В режиме экзамена вставка отключена', 'warning');
-    });
+    }, { capture: true });
 }
 
 document.addEventListener('visibilitychange', () => {
