@@ -1,8 +1,4 @@
 // =========================================================================
-examLocked: false,
-    examFinished: false,
-    examBypass: false,
-    inStudentMode: false
 const ASSIGNMENT_IMAGES_BUCKET = 'assignment-images';
 const MAX_TASK_IMAGE_BYTES = 2 * 1024 * 1024; // 2 МБ
 
