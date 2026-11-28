@@ -8,7 +8,7 @@ const state = {
     segmentFilter: 'all',
     shareUrlMode: 'site',
     config: {
-        mode: localStorage.getItem('neoscan_mode') || 'local',
+        mode: localStorage.getItem('neoscan_mode')?.replace(/^cloud_claude$/, 'cloud_groq') || 'local',
         provider: localStorage.getItem('neoscan_provider') || 'openai',
         endpoint: localStorage.getItem('neoscan_endpoint') || PROVIDER_PRESETS.openai.endpoint,
         model: localStorage.getItem('neoscan_model') || PROVIDER_PRESETS.openai.model,

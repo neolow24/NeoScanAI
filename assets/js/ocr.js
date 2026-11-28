@@ -226,7 +226,7 @@ async function extractTextWithCloudVision(file) {
             },
             body: JSON.stringify({
                 action: 'ocr',
-                provider: cloudModes[state.config.mode]?.provider || 'gemini',
+                provider: 'gemini',
                 imageBase64
             })
         });

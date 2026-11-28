@@ -1,6 +1,6 @@
 const cloudModes = Object.freeze({
     cloud_free: { provider: 'gemini', name: 'Gemini', price: 5 },
-    cloud_claude: { provider: 'claude', name: 'Claude', price: 3 }
+    cloud_groq: { provider: 'groq', name: 'Cloud Auto (Groq)', price: 3 }
 });
 
 function rotateDefenseQuestions() {
@@ -210,7 +210,9 @@ async function runAnalysis(mode = state.config.mode) {
         } catch (err) {
             console.error('Cloud AI error:', err);
             const reason = err.name === 'AbortError' ? 'таймаут 45 сек' : err.message;
-            showToast(`Облачный API недоступен (${reason}). Сработал NeoScanAI Core.`, 'warning');
+            if (err.code === 'GROQ_RATE_LIMIT') {
+                showToast('Лимит Groq. Выполнен локальный анализ, 3 кредита возвращены.', 'info');
+            } else showToast(`Облачный API недоступен (${reason}). Сработал NeoScanAI Core.`, 'warning');
             report = analyzeLocally(rawText);
             engineLabel = 'NeoScanAI Core (Авто-фолбэк)';
         }
@@ -256,6 +258,18 @@ async function fetchCloudAnalysis(textToSend, mode) {
 
             if (!resp.ok) {
                 const errBody = await resp.text().catch(() => '');
+                if (resp.status === 429 && cloud.provider === 'groq') {
+                    try {
+                        const payload = JSON.parse(errBody);
+                        if (payload.code === 'GROQ_RATE_LIMIT') {
+                            const error = new Error(payload.error);
+                            error.code = payload.code;
+                            throw error;
+                        }
+                    } catch (error) {
+                        if (error.code === 'GROQ_RATE_LIMIT') throw error;
+                    }
+                }
                 throw new Error(`HTTP ${resp.status}${errBody ? ': ' + errBody.slice(0, 110) : ''}`);
             }
 
