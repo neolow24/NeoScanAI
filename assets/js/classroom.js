@@ -205,6 +205,7 @@ async function createAssignmentRoom(e) {
         const room_code = generateRoomCode();
         const payload = {
             teacher_id: currentUser.id,
+            strict_exam: document.getElementById('room-strict-exam').checked,
             title,
             room_code,
             time_limit_minutes: timeLimit,
@@ -240,6 +241,7 @@ async function loadTeacherRooms() {
         .from('assignments')
         .select('*')
         .eq('teacher_id', userId)
+        .is('archived_at', null)
         .order('created_at', { ascending: false });
 
     if (currentUser?.id !== userId) return;
@@ -273,6 +275,7 @@ async function loadTeacherRooms() {
                     <button type="button" data-on-click="copy-room-link" data-room-code="${escapeHtml(r.room_code)}" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-obsidian-panel hover:bg-slate-200 dark:hover:bg-zinc-800 text-[11px] font-semibold text-slate-700 dark:text-zinc-200 flex items-center gap-1 transition" title="Копировать ссылку ?room=${escapeHtml(r.room_code)}">
                         <i data-lucide="link" class="w-3 h-3"></i> Ссылка
                     </button>
+                    <button type="button" data-on-click="archive-room" data-room-id="${escapeHtml(r.id)}" class="px-2 py-1 rounded-lg border text-[11px] text-rose-600">Удалить из истории</button>
                     <button type="button" data-on-click="toggle-room" data-room-id="${escapeHtml(r.id)}" data-open="${r.is_open}" class="px-2 py-1 rounded-lg border text-[11px]">${r.is_open ? 'Закрыть' : 'Открыть'}</button>
                     <button type="button" data-on-click="load-room-submissions" data-room-id="${escapeHtml(r.id)}" data-room-title="${escapeHtml(r.title)}" data-room-code="${escapeHtml(r.room_code)}" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold transition">Работы</button>
                 </div>
@@ -280,6 +283,24 @@ async function loadTeacherRooms() {
         `;
     }).join('');
     lucide.createIcons();
+}
+
+async function archiveRoom(id) {
+    if (!confirm('Убрать комнату из истории и закрыть вход? Сданные работы сохранятся в базе.')) return;
+    const { data, error } = await sb.rpc('archive_room', { p_room: id });
+    if (error || !data) return showToast('Не удалось убрать комнату из истории', 'warning');
+    if (classroomState.activeRoomId === id) {
+        classroomState.activeRoomId = null;
+        classroomState.activeRoomMeta = null;
+        classroomState.activeSubmissions = [];
+        document.getElementById('teacher-submissions-panel').classList.add('hidden');
+    }
+    await loadTeacherRooms();
+}
+
+function submissionStatus(submission) {
+    if (submission.telemetry?.examFailed) return 'Экзамен провален: выход из вкладки';
+    return submission.telemetry?.lateSubmission ? 'Ответы после срока' : 'Сдано';
 }
 
 async function toggleRoom(id, open) {
@@ -325,7 +346,7 @@ async function loadRoomSubmissions(roomId, title, code) {
     }
 
     tbody.innerHTML = classroomState.activeSubmissions.map((s, idx) => {
-        const status = s.telemetry?.lateSubmission ? 'Ответы после срока' : 'Сдано';
+        const status = submissionStatus(s);
         return `
             <tr>
                 <td class="py-2 px-2.5 font-medium text-slate-900 dark:text-zinc-100">${escapeHtml(s.student_name)}</td>
@@ -394,7 +415,7 @@ function formatSubmissionForExcel(s, idx, roomTitle, roomCode) {
         'Код комнаты': roomCode || '—',
         'ФИО студента': s.student_name || '—',
         'Группа / Класс': s.student_group || '—',
-        'Статус': s.telemetry?.lateSubmission ? 'Ответы после срока' : 'Сдано',
+        'Статус': submissionStatus(s),
         'Ответы на защиту': answers,
         'Код / Текст решения': safeCode,
         'Дата и время сдачи': submittedDate
@@ -550,6 +571,8 @@ function resetStudentSessionUI({ preserveRoomCodeInput = false } = {}) {
 
     classroomState.studentRoom = null;
     classroomState.examSessionId = null;
+    classroomState.examAccessToken = null;
+    classroomState.examLeavePending = null;
     classroomState.pendingAnswers = null;
     document.getElementById('stu-retry-submit').classList.add('hidden');
     classroomState.studentQuestions = [];
@@ -649,6 +672,10 @@ function enterStudentFocusMode(prefillCode = '') {
 
 function exitStudentFocusMode() {
     if (classroomState.submitting) return;
+    if (classroomState.examLocked && !classroomState.examFinished && classroomState.studentRoom?.strict_exam) {
+        if (confirm('Выход из режима сдачи завершит экзамен как проваленный. Продолжить?')) void reportExamLeave();
+        return;
+    }
     if (classroomState.examLocked && !classroomState.examFinished) {
         const confirmed = confirm('Выйти из режима сдачи? Введённые ответы будут потеряны, а серверный таймер продолжит отсчёт.');
         if (!confirmed) return;
@@ -791,6 +818,11 @@ async function startStudentDefense() {
     }
 
     try {
+        if (classroomState.studentRoom.strict_exam) {
+            const { data: { session } } = await sb.auth.getSession();
+            if (!session?.access_token) throw new Error('Войдите заново');
+            classroomState.examAccessToken = session.access_token;
+        }
         const { data, error } = await sb.rpc('start_defense', {
             p_room: roomId, p_name: name, p_group: group, p_work: code
         });
@@ -814,6 +846,10 @@ async function startStudentDefense() {
         document.getElementById('stu-step-2').classList.remove('hidden');
 
         classroomState.examLocked = true;
+        if (classroomState.studentRoom.strict_exam && document.hidden) {
+            void reportExamLeave();
+            return;
+        }
         classroomState.secondsLeft = data.seconds_left;
         const deadline = performance.now() + data.seconds_left * 1000;
         const timerBadge = document.getElementById('stu-timer-badge');
@@ -853,6 +889,7 @@ function stopStudentTimer() {
 
 async function submitStudentWork() {
     if (!classroomState.examSessionId || classroomState.submitting || classroomState.examFinished) return;
+    if (classroomState.examLeavePending) return reportExamLeave();
     classroomState.submitting = true;
     stopStudentTimer();
     const sessionId = classroomState.examSessionId;
@@ -877,8 +914,8 @@ async function submitStudentWork() {
         if (error || !data?.success) throw new Error(error?.message || 'Сервер не подтвердил отправку');
         classroomState.examFinished = true;
         classroomState.examLocked = false;
-        title.textContent = 'Работа сохранена';
-        summary.textContent = data.late
+        title.textContent = data.failed ? 'Экзамен провален' : 'Работа сохранена';
+        summary.textContent = data.failed ? 'Выход из вкладки уже зафиксирован.' : data.late
             ? 'Работа сохранена. Ответы поступили после дедлайна, преподаватель увидит отметку.'
             : 'Работа и ответы переданы преподавателю для просмотра.';
     } catch (error) {
@@ -889,3 +926,70 @@ async function submitStudentWork() {
         classroomState.submitting = false;
     }
 }
+
+function activeStrictSession() {
+    return classroomState.studentRoom?.strict_exam && classroomState.examLocked &&
+        !classroomState.examFinished && !classroomState.submitting && classroomState.examSessionId;
+}
+
+async function reportExamLeave() {
+    const sessionId = activeStrictSession();
+    if (!sessionId || classroomState.examLeavePending === 'sending') return;
+    classroomState.examLeavePending = 'sending';
+    stopStudentTimer();
+    document.getElementById('stu-step-2').classList.add('hidden');
+    document.getElementById('stu-timer-badge').classList.add('hidden');
+    document.getElementById('stu-step-3').classList.remove('hidden');
+    const title = document.getElementById('stu-result-title');
+    const summary = document.getElementById('stu-result-summary');
+    const retry = document.getElementById('stu-retry-submit');
+    title.textContent = 'Фиксируем выход из вкладки…';
+    summary.textContent = '';
+    retry.classList.add('hidden');
+    try {
+        const { data, error } = await sb.rpc('fail_exam_on_leave', { p_session: sessionId });
+        if (classroomState.examSessionId !== sessionId) return;
+        if (error || !data) throw new Error(error?.message || 'Запись об экзамене уже завершена');
+        classroomState.examFinished = true;
+        classroomState.examLocked = false;
+        classroomState.examLeavePending = null;
+        title.textContent = 'Экзамен провален';
+        summary.textContent = 'Выход из вкладки зафиксирован. Преподаватель увидит отметку.';
+    } catch (error) {
+        if (classroomState.examSessionId !== sessionId) return;
+        classroomState.examLeavePending = 'retry';
+        title.textContent = 'Выход пока не зафиксирован';
+        summary.textContent = error.message;
+        retry.classList.remove('hidden');
+    }
+}
+
+for (const type of ['paste', 'drop', 'beforeinput']) {
+    document.addEventListener(type, event => {
+        if (!classroomState.studentRoom?.strict_exam) return;
+        if (!event.target.matches?.('#stu-code-input, #stu-questions-container input')) return;
+        if (type === 'beforeinput' && !['insertFromPaste', 'insertFromPasteAsQuotation', 'insertFromDrop'].includes(event.inputType)) return;
+        event.preventDefault();
+        if (type !== 'beforeinput') showToast('В режиме экзамена вставка отключена', 'warning');
+    });
+}
+
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden && activeStrictSession()) void reportExamLeave();
+});
+
+window.addEventListener('pagehide', () => {
+    const sessionId = activeStrictSession();
+    const token = classroomState.examAccessToken;
+    if (!sessionId || !token) return;
+    void fetch(new URL('/rest/v1/rpc/fail_exam_on_leave', SUPABASE_URL), {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+            'Content-Type': 'application/json',
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ p_session: sessionId })
+    }).catch(() => {});
+});

@@ -67,6 +67,7 @@ const uiActions = Object.freeze({
     'reset-student-session': () => resetStudentSessionUI({ preserveRoomCodeInput: false }),
     'rotate-defense-questions': () => rotateDefenseQuestions(),
     'retry-student-submission': () => submitStudentWork(),
+    'archive-room': (event, element) => archiveRoom(element.dataset.roomId),
     'toggle-room': (event, element) => toggleRoom(element.dataset.roomId, element.dataset.open !== 'true'),
     'run-analysis': () => runAnalysis(),
     'save-current-to-library': () => saveCurrentToLibrary(),
