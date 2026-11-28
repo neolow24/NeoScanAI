@@ -1,0 +1,370 @@
+const state = {
+    currentDocId: 'preset_cpp_human',
+    currentDocName: 'binsearch_contest.cpp',
+    library: [],
+    lastReport: null,
+    lastAnalyzedText: '',
+    defenseRotation: 0,
+    segmentFilter: 'all',
+    shareUrlMode: 'site',
+    config: {
+        mode: localStorage.getItem('neoscan_mode') || 'local',
+        provider: localStorage.getItem('neoscan_provider') || 'openai',
+        endpoint: localStorage.getItem('neoscan_endpoint') || PROVIDER_PRESETS.openai.endpoint,
+        model: localStorage.getItem('neoscan_model') || PROVIDER_PRESETS.openai.model,
+        apiKey: '',
+        maskPii: localStorage.getItem('neoscan_mask_pii') !== 'false'
+    }
+};
+
+window.addEventListener('DOMContentLoaded', () => {
+    lucide.createIcons();
+    // Удаляем устаревший общий локальный кэш медиатеки: теперь файлы строго привязаны к аккаунту
+    try {
+        localStorage.removeItem('neoscan_library_v5');
+        localStorage.removeItem('neoscan_apikey');
+        localStorage.removeItem('neoscan_cloud_cache_v3');
+    } catch (e) {}
+    state.library = [];
+    renderLibrary();
+    setupDragAndDrop();
+    setupClipboardPasteOCR();
+    updateHeaderEngineBadge();
+
+    const initRoomCode = new URLSearchParams(window.location.search).get('room');
+    if (initRoomCode) {
+        openStudentSubmitModal(initRoomCode);
+        return;
+    }
+    if (tryRestoreFromShareHash()) {
+        return;
+    }
+    loadPreset('cpp_human', false);
+    runAnalysis('local');
+});
+
+function toggleTheme() {
+    const isDark = document.documentElement.classList.toggle('dark');
+    try { localStorage.setItem('neoscan_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+    lucide.createIcons();
+}
+
+function loadLibraryFromStorage() {
+    // Локальное хранение отключено: медиатека хранится только в облаке конкретного аккаунта
+    state.library = [];
+    renderLibrary();
+}
+
+function persistLibrary() {
+    // Переопределяется в облачной секции Supabase для сохранения только в текущий аккаунт
+}
+
+async function clearAccountLibrary() {
+    if (!sb || !currentUser) {
+        showToast('Войдите в аккаунт для управления своей Медиатекой', 'warning');
+        return;
+    }
+    if (!state.library.length) return;
+    if (!confirm('Очистить все сохраненные файлы из Медиатеки вашего аккаунта?')) return;
+
+    const { error } = await sb
+        .from('user_documents')
+        .delete()
+        .eq('user_id', currentUser.id);
+
+    if (error) {
+        showToast(`Ошибка очистки Медиатеки: ${error.message}`, 'warning');
+        return;
+    }
+    state.library = [];
+    state.currentDocId = null;
+    renderLibrary();
+    showToast('Личная Медиатека аккаунта очищена', 'info');
+}
+
+function resetLibraryDefaults() {
+    clearAccountLibrary();
+}
+
+function renderLibrary() {
+    const list = document.getElementById('library-items-list');
+    const badge = document.getElementById('library-count-badge');
+    const subtitle = document.getElementById('library-subtitle');
+    const clearBtn = document.getElementById('library-clear-btn');
+
+    const isAuthed = Boolean(typeof currentUser !== 'undefined' && currentUser);
+    if (badge) badge.textContent = isAuthed ? state.library.length : 0;
+    if (subtitle) subtitle.textContent = isAuthed ? 'Личные файлы аккаунта — в 1 клик' : 'Личная медиатека доступна после входа';
+    if (clearBtn) clearBtn.classList.toggle('hidden', !isAuthed || state.library.length === 0);
+
+    if (!isAuthed) {
+        list.innerHTML = `
+            <div class="py-10 px-4 text-center space-y-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
+                    <i data-lucide="lock" class="w-5 h-5"></i>
+                </div>
+                <div class="space-y-1">
+                    <p class="text-xs font-semibold text-slate-700 dark:text-zinc-200">Медиатека привязана к аккаунту</p>
+                    <p class="text-[11px] text-slate-400 dark:text-zinc-500 leading-relaxed">Файлы не сохраняются локально в браузере. Войдите, чтобы видеть и сохранять только свои документы.</p>
+                </div>
+                <button type="button" data-on-click="open-account-entry" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition">Войти в аккаунт</button>
+            </div>
+        `;
+        lucide.createIcons();
+        return;
+    }
+
+    if (!state.library.length) {
+        list.innerHTML = `<div class="py-10 px-3 text-center text-xs text-slate-400 dark:text-zinc-500">В вашем аккаунте пока нет сохраненных файлов. Загрузите файл, фото или нажмите «В медиатеку».</div>`;
+        return;
+    }
+
+    const iconMap = {
+        py: 'file-code', js: 'file-code', ts: 'file-code', cpp: 'terminal', c: 'terminal',
+        pas: 'cpu', java: 'file-code', html: 'code', css: 'palette', docx: 'file-text',
+        pdf: 'file-spreadsheet', ocr: 'camera', txt: 'align-left'
+    };
+
+    list.innerHTML = state.library.map(item => {
+        const isActive = item.id === state.currentDocId;
+        const icon = Object.hasOwn(iconMap, item.ext) ? iconMap[item.ext] : 'file';
+        let scoreBadge = '';
+        if (typeof item.lastScore === 'number') {
+            const cls = item.lastScore >= 65
+                ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30'
+                : item.lastScore >= 36
+                    ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
+                    : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
+            scoreBadge = `<span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${cls} shrink-0">${item.lastScore}%</span>`;
+        }
+
+        return `
+            <div data-on-click="select-library-item" data-doc-id="${escapeHtml(item.id)}" class="group cursor-pointer p-2.5 rounded-xl border transition flex items-center justify-between gap-2 ${isActive ? 'bg-indigo-50/70 dark:bg-indigo-500/10 border-indigo-300 dark:border-indigo-500/40' : 'bg-white dark:bg-obsidian-card border-[#E2E8F0] dark:border-obsidian-border hover:bg-slate-50 dark:hover:bg-obsidian-panel'}">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-obsidian-panel text-slate-600 dark:text-zinc-300 flex items-center justify-center shrink-0">
+                        <i data-lucide="${icon}" class="w-4 h-4"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-semibold text-slate-800 dark:text-zinc-100 truncate">${escapeHtml(item.name)}</p>
+                        <div class="flex items-center gap-1.5 text-[10px] text-slate-400 dark:text-zinc-500">
+                            <span class="uppercase font-mono">${escapeHtml(item.ext)}</span>
+                            <span>•</span><span>${escapeHtml(item.size)}</span>
+                            <span>•</span><span>${escapeHtml(item.time)}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                    ${scoreBadge}
+                    <button data-on-click="delete-library-item" data-doc-id="${escapeHtml(item.id)}" class="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition" title="Удалить из медиатеки">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    lucide.createIcons();
+}
+
+function selectLibraryItem(id) {
+    const item = state.library.find(x => x.id === id);
+    if (!item) return;
+    state.currentDocId = item.id;
+    state.currentDocName = item.name;
+    document.getElementById('source-input').value = item.content;
+    document.getElementById('current-doc-name').textContent = item.name;
+    switchInputTab('editor');
+    handleEditorInput();
+    renderLibrary();
+    runAnalysis();
+}
+
+function deleteLibraryItem(e, id) {
+    e.stopPropagation();
+    state.library = state.library.filter(x => x.id !== id);
+    persistLibrary();
+    renderLibrary();
+}
+
+function saveCurrentToLibrary() {
+    if (!sb || !currentUser) {
+        showToast('Войдите в аккаунт, чтобы сохранять файлы в личную Медиатеку', 'warning');
+        openAccountEntry();
+        return;
+    }
+    const text = document.getElementById('source-input').value.trim();
+    if (!text) return showToast('Поле редактора пустое — нечего сохранять.', 'warning');
+    const info = detectContentType(text);
+    const ext = info.isCode ? info.ext : 'txt';
+    const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    const newItem = {
+        id: 'doc_' + Date.now(),
+        name: state.currentDocName || `Документ_${state.library.length + 1}.${ext}`,
+        ext, size: formatBytes(new Blob([text]).size), time: now, lastScore: null, content: text
+    };
+    state.library.unshift(newItem);
+    state.library = state.library.slice(0, 25);
+    state.currentDocId = newItem.id;
+    persistLibrary();
+    renderLibrary();
+    showToast(`Сохранено в Медиатеку аккаунта: «${newItem.name}»`, 'success');
+}
+
+function loadPreset(key, autoRun = true) {
+    const p = PRESETS[key];
+    if (!p) return;
+    state.currentDocId = p.id;
+    state.currentDocName = p.name;
+    document.getElementById('source-input').value = p.content;
+    document.getElementById('current-doc-name').textContent = p.name;
+    switchInputTab('editor');
+    handleEditorInput();
+    renderLibrary();
+    if (autoRun) runAnalysis();
+}
+
+function clearEditor() {
+    document.getElementById('source-input').value = '';
+    state.currentDocId = null;
+    state.currentDocName = 'Новый_документ.txt';
+    document.getElementById('current-doc-name').textContent = state.currentDocName;
+    handleEditorInput();
+    renderLibrary();
+}
+
+function switchInputTab(tab) {
+    ['editor', 'upload', 'ocr'].forEach(t => {
+        const panel = document.getElementById(`tab-panel-${t}`);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tab) {
+            panel.classList.remove('hidden');
+            btn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-obsidian-card text-slate-900 dark:text-zinc-50 shadow-2xs transition';
+        } else {
+            panel.classList.add('hidden');
+            btn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 transition';
+        }
+    });
+}
+
+function handleEditorInput() {
+    const text = document.getElementById('source-input').value;
+    document.getElementById('stat-chars').textContent = text.length.toLocaleString('ru-RU');
+    document.getElementById('stat-words').textContent = (text.trim() ? text.trim().split(/\s+/).length : 0).toLocaleString('ru-RU');
+    document.getElementById('stat-lines').textContent = (text ? text.split(/\r\n|\r|\n/).length : 0).toLocaleString('ru-RU');
+    const info = detectContentType(text);
+    document.getElementById('live-type-badge').textContent = info.isCode ? `Код: ${info.lang}` : 'Текст';
+}
+
+function setupDragAndDrop() {
+    const zone = document.getElementById('drop-zone');
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(ev => {
+        zone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); });
+    });
+    zone.addEventListener('dragover', () => zone.classList.add('border-indigo-500'));
+    zone.addEventListener('dragleave', () => zone.classList.remove('border-indigo-500'));
+    zone.addEventListener('drop', e => {
+        zone.classList.remove('border-indigo-500');
+        if (e.dataTransfer.files?.length) processFiles(e.dataTransfer.files);
+    });
+}
+
+function handleFilesSelected(e) {
+    if (e.target.files?.length) processFiles(e.target.files);
+    e.target.value = '';
+}
+
+async function processFiles(fileList) {
+    for (const file of Array.from(fileList)) {
+        const ext = (file.name.split('.').pop() || 'txt').toLowerCase();
+        if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
+            switchInputTab('ocr');
+            await processImageOCR(file, file.name);
+            return;
+        }
+        let text = '';
+        try {
+            if (ext === 'docx' && window.mammoth) {
+                const buf = await file.arrayBuffer();
+                const res = await window.mammoth.extractRawText({ arrayBuffer: buf });
+                text = res.value || '';
+            } else if (ext === 'pdf' && window.pdfjsLib) {
+                text = await extractPdfText(file);
+            } else {
+                text = await file.text();
+            }
+        } catch (err) {
+            showToast(`Ошибка чтения ${file.name}: ${err.message}`, 'warning');
+            continue;
+        }
+        const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        const newItem = {
+            id: 'file_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+            name: file.name, ext, size: formatBytes(file.size), time: now, lastScore: null, content: text
+        };
+        if (sb && currentUser) {
+            state.library.unshift(newItem);
+            state.library = state.library.slice(0, 25);
+            state.currentDocId = newItem.id;
+        } else {
+            state.currentDocId = null;
+        }
+        state.currentDocName = newItem.name;
+        document.getElementById('source-input').value = text;
+        document.getElementById('current-doc-name').textContent = newItem.name;
+    }
+    if (sb && currentUser) persistLibrary();
+    renderLibrary();
+    switchInputTab('editor');
+    handleEditorInput();
+    runAnalysis();
+    showToast(`Файл «${state.currentDocName}» загружен и проанализирован`, 'success');
+}
+
+async function extractPdfText(file) {
+    const buf = await file.arrayBuffer();
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf = await window.pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise;
+    let out = '';
+    for (let i = 1; i <= Math.min(pdf.numPages, 20); i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        out += content.items.map(it => it.str).join(' ') + '\n\n';
+    }
+    return out.trim();
+}
+
+function setupClipboardPasteOCR() {
+    window.addEventListener('paste', e => {
+        const items = (e.clipboardData || e.originalEvent?.clipboardData)?.items;
+        if (!items) return;
+
+        // Не перехватываем вставку фото в OCR во время экзамена студента
+        const studentModalOpen = !document.getElementById('student-exam-view')?.classList.contains('hidden');
+        if (studentModalOpen) return;
+
+        // Если открыт кабинет преподавателя — прикрепляем вставленный скриншот к заданию комнаты
+        const cabinetOpen = !document.getElementById('cabinet-modal')?.classList.contains('hidden');
+        const teacherVisible = !document.getElementById('cab-teacher-section')?.classList.contains('hidden');
+
+        for (const item of items) {
+            if (item.type && item.type.startsWith('image/')) {
+                const file = item.getAsFile();
+                if (file) {
+                    if (cabinetOpen && teacherVisible) {
+                        e.preventDefault();
+                        attachRoomTaskPhotoFile(file);
+                        return;
+                    }
+                    switchInputTab('ocr');
+                    processImageOCR(file, `Скриншот_${new Date().toLocaleTimeString('ru-RU').replace(/:/g, '-')}.png`);
+                }
+            }
+        }
+    });
+}
+
+function handlePhotoSelected(e) {
+    const file = e.target.files?.[0];
+    if (file) processImageOCR(file, file.name);
+    e.target.value = '';
+}

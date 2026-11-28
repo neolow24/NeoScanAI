@@ -1,0 +1,378 @@
+let currentUser = null;
+let currentProfile = null;
+let isPasswordRecoveryFlow = _IS_RECOVERY_URL;
+
+function openPasswordRecoveryModal() {
+    closeCabinetModal();
+    switchAuthView('recovery');
+    const hint = document.getElementById('recovery-email-hint');
+    if (hint) {
+        hint.textContent = currentUser?.email
+            ? `Ссылка подтверждена для ${currentUser.email}. Придумайте новый пароль.`
+            : 'Ссылка подтверждена. Придумайте и сохраните новый пароль для вашего аккаунта.';
+    }
+    const newPassEl = document.getElementById('recovery-new-pass');
+    const confPassEl = document.getElementById('recovery-confirm-pass');
+    if (newPassEl) newPassEl.value = '';
+    if (confPassEl) confPassEl.value = '';
+    document.getElementById('auth-modal')?.classList.remove('hidden');
+    lucide.createIcons();
+    setTimeout(() => newPassEl?.focus(), 80);
+}
+
+async function initAuth() {
+    if (!sb) {
+        state.library = [];
+        renderLibrary();
+        updateCreditsUI();
+        return;
+    }
+
+    // Если пользователь перешел по просроченной или уже использованной ссылке сброса
+    if (_AUTH_URL_ERROR) {
+        const msg = _AUTH_URL_ERROR.code === 'otp_expired'
+            ? 'Ссылка для сброса пароля устарела или уже использована. Запросите новое письмо.'
+            : `Ошибка ссылки восстановления: ${_AUTH_URL_ERROR.description || _AUTH_URL_ERROR.error}`;
+        showToast(msg, 'warning');
+        switchAuthView('forgot');
+        document.getElementById('auth-modal')?.classList.remove('hidden');
+        try { history.replaceState(null, '', window.location.pathname); } catch (_) {}
+    }
+
+    // Подписываемся на события авторизации ДО getSession(), чтобы точно поймать PASSWORD_RECOVERY
+    sb.auth.onAuthStateChange((event, session) => {
+        const prevUserId = currentUser?.id || null;
+        currentUser = session?.user || null;
+        const nextUserId = currentUser?.id || null;
+        updateAuthHeaderUI();
+
+        if (event === 'PASSWORD_RECOVERY') {
+            isPasswordRecoveryFlow = true;
+            openPasswordRecoveryModal();
+        }
+
+        // Сразу очищаем чужую/предыдущую медиатеку при смене или выходе из аккаунта
+        if (prevUserId !== nextUserId) {
+            if (prevUserId && typeof classroomState !== 'undefined') resetStudentSessionUI();
+            currentProfile = null;
+            memoryAnalysisCache.clear();
+            updateCreditsUI();
+            state.library = [];
+            state.currentDocId = null;
+            renderLibrary();
+        }
+
+        if (currentUser) {
+            setTimeout(() => {
+                if (currentUser?.id === nextUserId) void Promise.all([loadUserProfile(), syncLibraryFromCloud()]);
+            }, 0);
+        } else {
+            currentProfile = null;
+            state.library = [];
+            state.currentDocId = null;
+            if (typeof classroomState !== 'undefined') {
+                classroomState.teacherRooms = [];
+                classroomState.activeRoomId = null;
+                classroomState.activeRoomMeta = null;
+                classroomState.activeSubmissions = [];
+            }
+            document.getElementById('teacher-submissions-panel')?.classList.add('hidden');
+            renderLibrary();
+            updateCreditsUI();
+        }
+    });
+
+    const { data: { session } } = await sb.auth.getSession();
+    currentUser = session?.user || null;
+    updateAuthHeaderUI();
+    if (currentUser) {
+        await Promise.all([loadUserProfile(), syncLibraryFromCloud()]);
+        if (isPasswordRecoveryFlow) {
+            openPasswordRecoveryModal();
+        }
+    } else {
+        currentProfile = null;
+        state.library = [];
+        renderLibrary();
+        updateCreditsUI();
+    }
+}
+window.addEventListener('DOMContentLoaded', initAuth);
+
+async function loadUserProfile() {
+    if (!sb || !currentUser) return null;
+
+    const userId = currentUser.id;
+    const { data, error } = await sb.from('user_profiles').select('*').eq('user_id', userId).maybeSingle();
+    if (currentUser?.id !== userId) return null;
+    if (error) console.warn('Profile load error:', error.message);
+    currentProfile = data ?? null;
+    updateCreditsUI();
+    updateAuthHeaderUI();
+    return currentProfile;
+}
+
+function updateCreditsUI() {
+    const badge = document.getElementById('header-credits-badge');
+    const badgeText = document.getElementById('header-credits-text');
+    const cabCount = document.getElementById('cab-credits-count');
+
+    if (currentUser) {
+        const credits = typeof currentProfile?.credits === 'number' ? currentProfile.credits : 0;
+        if (badgeText) badgeText.textContent = `⚡ ${credits} кред.`;
+        if (badge) {
+            badge.title = 'Ваш баланс кредитов. Нажмите, чтобы открыть кабинет.';
+            badge.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:text-amber-300 dark:border-amber-500/30 transition';
+        }
+        if (cabCount) cabCount.textContent = credits;
+    } else {
+        if (badgeText) badgeText.textContent = 'Гость (0 кред.)';
+        if (badge) {
+            badge.title = 'Войдите в аккаунт, чтобы получить +10 бесплатных кредитов';
+            badge.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 text-slate-600 border border-[#E2E8F0] dark:bg-obsidian-card dark:hover:bg-obsidian-panel dark:text-zinc-400 dark:border-obsidian-border transition';
+        }
+    }
+}
+
+function updateAuthHeaderUI() {
+    const btn = document.getElementById('header-auth-btn');
+    const label = document.getElementById('header-auth-label');
+    if (!btn || !label) return;
+
+    if (currentUser) {
+        const name = currentProfile?.full_name || currentUser.user_metadata?.full_name || currentUser.email.split('@')[0];
+        label.textContent = name;
+        btn.className = 'flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-[#E2E8F0] shadow-2xs dark:bg-obsidian-card dark:text-zinc-200 dark:border-obsidian-border dark:hover:bg-obsidian-panel transition';
+    } else {
+        label.textContent = 'Войти';
+        btn.className = 'flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-2xs transition';
+    }
+}
+
+async function openAccountEntry() {
+    if (!sb) {
+        showToast('Укажите SUPABASE_URL и SUPABASE_PUBLISHABLE_KEY в assets/js/supabase-client.js', 'warning');
+        return;
+    }
+    if (!currentUser) {
+        switchAuthView('login');
+        document.getElementById('auth-modal').classList.remove('hidden');
+        lucide.createIcons();
+        return;
+    }
+
+    const userId = currentUser.id;
+    await loadUserProfile();
+    if (currentUser?.id !== userId) return;
+
+    const name = currentProfile?.full_name || currentUser.user_metadata?.full_name || 'Пользователь';
+    const role = currentProfile?.role || 'Пользователь';
+    const isTeacher = role === 'Преподаватель';
+    const isAdmin = Boolean(currentProfile?.is_admin);
+    const cabinet = document.getElementById('cabinet-modal');
+    const modalBox = cabinet.firstElementChild;
+
+    document.getElementById('cab-avatar').textContent = name[0].toUpperCase();
+    document.getElementById('cab-name').textContent = name;
+    document.getElementById('cab-meta').textContent = `${currentUser.email} • ${role}`;
+    document.getElementById('cab-teacher-section').classList.toggle('hidden', !isTeacher);
+    document.getElementById('cab-admin-section').classList.toggle('hidden', !isAdmin);
+    modalBox.classList.remove('max-w-md', 'max-w-2xl', 'max-w-4xl');
+    modalBox.classList.add(isAdmin ? 'max-w-4xl' : isTeacher ? 'max-w-2xl' : 'max-w-md');
+    updateCreditsUI();
+    cabinet.classList.remove('hidden');
+    lucide.createIcons();
+
+    if (isTeacher) await loadTeacherRooms();
+    if (isAdmin && currentUser?.id === userId) await loadAdminUsers();
+}
+
+function closeAuthModal() { document.getElementById('auth-modal').classList.add('hidden'); }
+function closeCabinetModal() { document.getElementById('cabinet-modal').classList.add('hidden'); }
+
+function switchAuthView(view) {
+    ['login', 'register', 'forgot', 'recovery'].forEach(v => {
+        document.getElementById(`form-${v}`)?.classList.toggle('hidden', v !== view);
+    });
+    document.getElementById('auth-tabs')?.classList.toggle('hidden', view === 'forgot' || view === 'recovery');
+    const titles = {
+        login: 'Вход в NeoScanAI',
+        register: 'Регистрация',
+        forgot: 'Восстановление пароля',
+        recovery: 'Смена пароля'
+    };
+    document.getElementById('auth-modal-title').textContent = titles[view] || 'NeoScanAI';
+
+    const activeCls = 'py-1.5 rounded-lg font-semibold bg-white dark:bg-obsidian-card text-slate-900 dark:text-zinc-100 shadow-2xs transition';
+    const idleCls = 'py-1.5 rounded-lg font-semibold text-slate-500 dark:text-zinc-400 transition';
+    document.getElementById('auth-tab-login').className = view === 'login' ? activeCls : idleCls;
+    document.getElementById('auth-tab-register').className = view === 'register' ? activeCls : idleCls;
+}
+
+async function handleRegister(e) {
+    e.preventDefault();
+    const email = document.getElementById('reg-email').value.trim();
+    const password = document.getElementById('reg-password').value;
+    const full_name = document.getElementById('reg-name').value.trim();
+
+    const { error } = await sb.auth.signUp({
+        email, password,
+        options: {
+            data: { full_name },
+            emailRedirectTo: getAuthRedirectUrl()
+        }
+    });
+    if (error) return showToast(error.message, 'warning');
+    closeAuthModal();
+    showToast('Письмо с подтверждением отправлено на вашу почту!', 'success');
+}
+
+async function handleLogin(e) {
+    e.preventDefault();
+    const email = document.getElementById('login-email').value.trim();
+    const password = document.getElementById('login-password').value;
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return showToast('Неверный email или пароль (или почта не подтверждена)', 'warning');
+    closeAuthModal();
+    showToast('Вы вошли в личный кабинет', 'success');
+}
+
+async function handleForgotPassword(e) {
+    e.preventDefault();
+    const email = document.getElementById('forgot-email').value.trim();
+    const btn = document.getElementById('forgot-submit-btn');
+    if (btn) btn.disabled = true;
+    try {
+        const { error } = await sb.auth.resetPasswordForEmail(email, {
+            redirectTo: getAuthRedirectUrl()
+        });
+        if (error) return showToast(error.message, 'warning');
+        closeAuthModal();
+        showToast('Ссылка для смены пароля отправлена на вашу почту!', 'success');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function handleRecoveryPasswordSubmit(e) {
+    e.preventDefault();
+    if (!sb) return;
+    const newPass = document.getElementById('recovery-new-pass').value;
+    const confirmPass = document.getElementById('recovery-confirm-pass').value;
+    const btn = document.getElementById('recovery-submit-btn');
+
+    if (newPass.length < 6) {
+        return showToast('Пароль должен быть не короче 6 символов', 'warning');
+    }
+    if (newPass !== confirmPass) {
+        return showToast('Пароли не совпадают — проверьте ввод', 'warning');
+    }
+
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Сохранение...';
+    }
+    try {
+        const { error } = await sb.auth.updateUser({ password: newPass });
+        if (error) return showToast(`Ошибка смены пароля: ${error.message}`, 'warning');
+
+        isPasswordRecoveryFlow = false;
+        document.getElementById('recovery-new-pass').value = '';
+        document.getElementById('recovery-confirm-pass').value = '';
+        try { history.replaceState(null, '', window.location.pathname); } catch (_) {}
+        closeAuthModal();
+        showToast('Новый пароль успешно сохранен! Вы вошли в аккаунт.', 'success');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Сохранить новый пароль';
+        }
+    }
+}
+
+async function handleChangePassword(e) {
+    e.preventDefault();
+    const password = document.getElementById('cab-new-pass').value;
+    const { error } = await sb.auth.updateUser({ password });
+    if (error) return showToast(error.message, 'warning');
+    document.getElementById('cab-new-pass').value = '';
+    showToast('Пароль успешно обновлен!', 'success');
+}
+
+async function handleLogout() {
+    await sb.auth.signOut();
+    state.config.apiKey = '';
+    document.getElementById('cfg-apikey').value = '';
+    memoryAnalysisCache.clear();
+    currentUser = null;
+    currentProfile = null;
+    state.library = [];
+    state.currentDocId = null;
+    if (typeof classroomState !== 'undefined') {
+        classroomState.teacherRooms = [];
+        classroomState.activeRoomId = null;
+        classroomState.activeRoomMeta = null;
+        classroomState.activeSubmissions = [];
+    }
+    document.getElementById('teacher-submissions-panel')?.classList.add('hidden');
+    renderLibrary();
+    updateCreditsUI();
+    closeCabinetModal();
+    showToast('Вы вышли из аккаунта', 'info');
+}
+
+async function syncLibraryFromCloud() {
+    if (!sb || !currentUser) {
+        state.library = [];
+        renderLibrary();
+        return;
+    }
+    const uid = currentUser.id;
+    const { data, error } = await sb
+        .from('user_documents')
+        .select('*')
+        .eq('user_id', uid)
+        .order('created_at', { ascending: false })
+        .limit(25);
+
+    // Защита от гонки запросов при быстрой смене аккаунта
+    if (!currentUser || currentUser.id !== uid) return;
+
+    if (error) {
+        console.warn('Cloud library load error:', error.message);
+        state.library = [];
+    } else {
+        // Всегда полностью заменяем список (даже если 0 файлов), чтобы не показывать чужие/локальные документы
+        state.library = (data || []).map(d => ({
+            id: d.id, name: d.name, ext: d.ext, size: d.size,
+            time: d.time, lastScore: d.last_score, content: d.content
+        }));
+    }
+    renderLibrary();
+}
+
+persistLibrary = function() {
+    // Строго облачное сохранение в аккаунт текущего пользователя (без localStorage)
+    if (!sb || !currentUser || !state.library.length) return;
+    const rows = state.library.slice(0, 25).map(item => ({
+        id: item.id, user_id: currentUser.id, name: item.name, ext: item.ext,
+        size: item.size || '', time: item.time || '',
+        last_score: typeof item.lastScore === 'number' ? item.lastScore : null,
+        content: item.content
+    }));
+    sb.from('user_documents').upsert(rows, { onConflict: 'id,user_id' }).then(({ error }) => {
+        if (error) console.warn('Cloud sync error:', error);
+    });
+};
+
+deleteLibraryItem = function(e, id) {
+    e.stopPropagation();
+    if (!sb || !currentUser) return;
+    state.library = state.library.filter(x => x.id !== id);
+    if (state.currentDocId === id) state.currentDocId = null;
+    renderLibrary();
+    sb.from('user_documents').delete().eq('id', id).eq('user_id', currentUser.id).then(({ error }) => {
+        if (error) console.warn('Cloud delete error:', error);
+    });
+};// =========================================================================
+// 15. РЕЖИМ «КЛАСС / КОНТРОЛЬНАЯ РАБОТА», STORAGE, СЕРВЕРНАЯ ЗАЩИТА И АНТИЧИТ

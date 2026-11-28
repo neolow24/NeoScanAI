@@ -1,0 +1,149 @@
+function renderResults(report, engineLabel, usedCloud, piiMaskedCount) {
+    document.getElementById('result-engine-badge').textContent = engineLabel;
+    document.getElementById('result-meta-line').textContent = `Документ: ${state.currentDocName} • Сегментов: ${report.segments.length}`;
+    document.getElementById('privacy-status-pill').innerHTML = usedCloud
+        ? `<i data-lucide="cloud" class="w-3.5 h-3.5"></i> Облачный ИИ${piiMaskedCount > 0 ? ` • Скрыто ПДн: ${piiMaskedCount}` : ''}`
+        : `<i data-lucide="shield" class="w-3.5 h-3.5"></i> Локальный анализ`;
+
+    const score = report.aiProbability;
+    const arc = document.getElementById('score-gauge-arc');
+    arc.style.strokeDashoffset = 314.16 - (score / 100) * 314.16;
+    const vPill = document.getElementById('verdict-pill');
+    if (score >= 65) {
+        arc.setAttribute('stroke', '#E11D48');
+        vPill.className = 'inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30';
+    } else if (score >= 36) {
+        arc.setAttribute('stroke', '#D97706');
+        vPill.className = 'inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30';
+    } else {
+        arc.setAttribute('stroke', '#059669');
+        vPill.className = 'inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
+    }
+
+    document.getElementById('score-number').textContent = `${score}%`;
+    vPill.textContent = report.verdictTitle;
+    document.getElementById('detected-kind-pill').textContent = report.contentType;
+    document.getElementById('verdict-description').textContent = report.verdictSummary;
+
+    document.getElementById('xai-factors-container').innerHTML = report.xaiFactors.map(f => {
+        const color = f.score >= 65 ? 'bg-rose-600' : (f.score >= 36 ? 'bg-amber-500' : 'bg-emerald-600');
+        return `<div class="space-y-1"><div class="flex items-center justify-between text-xs"><span class="text-slate-600 dark:text-zinc-300 font-medium">${escapeHtml(f.label)}</span><span class="font-mono font-bold text-slate-800 dark:text-zinc-100">${f.score}%</span></div><div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden"><div class="${color} h-full rounded-full transition-all duration-700" style="width: ${f.score}%"></div></div></div>`;
+    }).join('');
+
+    const d = report.distribution;
+    document.getElementById('dist-ai-label').textContent = `${d.ai}%`;
+    document.getElementById('dist-mixed-label').textContent = `${d.mixed}%`;
+    document.getElementById('dist-human-label').textContent = `${d.human}%`;
+    document.getElementById('dist-ai-bar').style.width = `${d.ai}%`;
+    document.getElementById('dist-mixed-bar').style.width = `${d.mixed}%`;
+    document.getElementById('dist-human-bar').style.width = `${d.human}%`;
+
+    const fmt = report.formatting;
+    document.getElementById('sterility-badge').textContent = `Стерильность: ${fmt.sterilityScore}%`;
+    document.getElementById('formatting-summary-box').innerHTML = `<strong>Вывод:</strong> ${escapeHtml(fmt.summary)}`;
+    document.getElementById('formatting-metrics-list').innerHTML = fmt.metrics.map(m => {
+        const stCls = m.status === 'ai' ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30' : m.status === 'mixed' ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30' : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
+        const stText = m.status === 'ai' ? 'ИИ' : (m.status === 'mixed' ? 'Смеш.' : 'Норма');
+        return `<div class="p-3 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-1"><div class="flex items-start justify-between gap-1.5"><span class="text-[11px] font-semibold text-slate-600 dark:text-zinc-300">${escapeHtml(m.label)}</span><span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${stCls}">${stText}</span></div><div class="text-xs font-mono font-bold text-slate-900 dark:text-zinc-50 break-words">${escapeHtml(m.value)}</div><p class="text-[11px] text-slate-500 dark:text-zinc-400 leading-snug">${escapeHtml(m.detail)}</p></div>`;
+    }).join('');
+
+    const cf = report.commentForensics;
+    document.getElementById('markers-count-pill').textContent = `Маркеров: ${report.lexicalMarkers.length}`;
+    document.getElementById('forensics-3part-container').innerHTML = `
+        <div class="p-3 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border"><div class="text-[11px] font-bold text-slate-800 dark:text-zinc-100 mb-1">Анализ комментариев</div><p class="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">${escapeHtml(cf.placement)}</p></div>
+        <div class="p-3 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border"><div class="text-[11px] font-bold text-slate-800 dark:text-zinc-100 mb-1.5">Предлоги и речевые связки</div><div class="flex flex-wrap gap-1.5">${(cf.prepositions || []).map(p => `<span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border text-slate-700 dark:text-zinc-200">${escapeHtml(p)}</span>`).join('')}</div></div>
+        <div class="p-3 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border"><div class="text-[11px] font-bold text-slate-800 dark:text-zinc-100 mb-1.5">Паттерны кода / Заметки автора</div><div class="flex flex-wrap gap-1.5">${(cf.verbsAndPatterns || []).map(v => `<span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border text-slate-700 dark:text-zinc-200">${escapeHtml(v)}</span>`).join('')}</div></div>
+    `;
+
+    document.getElementById('lexical-tags-container').innerHTML = report.lexicalMarkers.length
+        ? report.lexicalMarkers.map(m => `<span title="${escapeHtml(m.category)}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-semibold ${m.kind === 'ai' ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30' : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'}">${escapeHtml(m.text)}</span>`).join('')
+        : `<span class="text-xs text-slate-400">Явных шаблонных маркеров не выделено.</span>`;
+
+    renderDefenseQuestions(report.defenseQuestions);
+
+    const isCodeMode = (report.contentType || '').includes('код');
+    document.getElementById('reverse-qa-container').innerHTML = report.reverseQA.map((qa, idx) => `
+        <div class="rounded-xl border border-[#E2E8F0] dark:border-obsidian-border overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+            <div class="lg:col-span-5 p-4 bg-indigo-50/40 dark:bg-indigo-500/5 border-b lg:border-b-0 lg:border-r border-[#E2E8F0] dark:border-obsidian-border space-y-1.5">
+                <div class="flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">Промпт #${idx + 1}</span><span class="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-400">${escapeHtml(qa.confidence || '88%')}</span></div>
+                <p class="text-xs sm:text-sm font-medium text-slate-800 dark:text-zinc-100 leading-relaxed">«${escapeHtml(qa.prompt)}»</p>
+            </div>
+            <div class="lg:col-span-7 p-4 bg-white dark:bg-obsidian-card space-y-1.5">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">Фрагмент из документа:</span>
+                <div class="p-3 rounded-lg bg-slate-50 dark:bg-obsidian-bg border border-[#E2E8F0] dark:border-obsidian-border text-xs text-slate-700 dark:text-zinc-300 ${isCodeMode ? 'font-mono whitespace-pre-wrap overflow-x-auto' : 'leading-relaxed'}">${escapeHtml(qa.excerpt)}</div>
+            </div>
+        </div>
+    `).join('');
+
+    renderHighlightedSegments();
+    lucide.createIcons();
+}
+
+function renderDefenseQuestions(questions) {
+    document.getElementById('author-defense-container').innerHTML = (questions || []).map((q, idx) => `
+        <div class="p-4 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30">Вопрос #${idx + 1}: ${escapeHtml(q.target)}</span>
+                <button data-on-click="toggle-spoiler" data-index="${idx}" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"><i data-lucide="eye" class="w-3.5 h-3.5"></i> Показать эталонный ответ</button>
+            </div>
+            <div class="p-2.5 rounded-lg bg-slate-900 dark:bg-obsidian-bg text-emerald-300 font-mono text-xs overflow-x-auto border border-zinc-800">${escapeHtml(q.snippet)}</div>
+            <p class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-zinc-100 leading-relaxed">${escapeHtml(q.question)}</p>
+            <div id="defense-spoiler-${idx}" class="hidden p-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 text-xs text-indigo-950 dark:text-indigo-200 leading-relaxed"><strong>Эталонный ответ:</strong> ${escapeHtml(q.expectedAnswer)}</div>
+            <div class="flex flex-col sm:flex-row gap-2">
+                <input id="defense-input-${idx}" type="text" placeholder="Введите ответ автора для проверки понимания..." class="flex-1 px-3.5 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-xs text-slate-800 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                <button data-on-click="check-author-answer" data-index="${idx}" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 transition">Проверить ответ</button>
+            </div>
+            <div id="defense-feedback-${idx}" class="hidden"></div>
+        </div>
+    `).join('');
+    lucide.createIcons();
+}
+
+function filterSegments(filter) {
+    state.segmentFilter = filter;
+    document.querySelectorAll('.seg-filter-btn').forEach(btn => {
+        const isSelected = btn.getAttribute('data-filter') === filter;
+        btn.classList.toggle('ring-2', isSelected);
+        btn.classList.toggle('ring-indigo-500', isSelected);
+        btn.classList.toggle('ring-offset-1', isSelected);
+    });
+    renderHighlightedSegments();
+}
+
+function toggleSegmentDetail(idx) {
+    const el = document.getElementById(`seg-detail-${idx}`);
+    if (el) el.classList.toggle('hidden');
+}
+
+function renderHighlightedSegments() {
+    if (!state.lastReport) return;
+    const isCodeMode = (state.lastReport.contentType || '').includes('код');
+    const filtered = state.lastReport.segments.filter(s => state.segmentFilter === 'all' || s.status === state.segmentFilter);
+    const container = document.getElementById('highlighted-segments-container');
+    if (!filtered.length) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 dark:text-zinc-500">Нет фрагментов для выбранного фильтра.</div>`;
+        return;
+    }
+    let runningLine = 1;
+    container.innerHTML = filtered.map((seg, i) => {
+        const segLines = seg.text.split(/\r\n|\r|\n/);
+        const startLine = runningLine, endLine = runningLine + segLines.length - 1;
+        runningLine = endLine + 2;
+        let boxCls = 'bg-emerald-50/75 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 border-l-emerald-600';
+        let pillCls = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300';
+        let label = 'Мало признаков ИИ';
+        if (seg.status === 'ai') {
+            boxCls = 'bg-rose-50/80 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 border-l-rose-600';
+            pillCls = 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300';
+            label = 'Выраженные признаки ИИ';
+        } else if (seg.status === 'mixed') {
+            boxCls = 'bg-amber-50/80 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 border-l-amber-500';
+            pillCls = 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300';
+            label = 'Смешанный стиль';
+        }
+        const numberedContent = isCodeMode
+            ? segLines.map((ln, lIdx) => `<div class="flex gap-3"><span class="select-none text-slate-400 dark:text-zinc-500 w-7 text-right shrink-0">${startLine + lIdx}</span><span class="flex-1 whitespace-pre-wrap break-words">${escapeHtml(ln) || ' '}</span></div>`).join('')
+            : `<div class="whitespace-pre-line">${escapeHtml(seg.text)}</div>`;
+        return `<div data-on-click="toggle-segment-detail" data-index="${i}" title="Причина: ${escapeHtml(seg.reason)}" class="cursor-pointer p-4 rounded-xl border border-l-4 ${boxCls} space-y-2 transition hover:shadow-xs"><div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-black/5 dark:border-white/5"><div class="flex items-center gap-2"><span class="text-[11px] font-mono text-slate-500 dark:text-zinc-400">${isCodeMode ? `Строки ${startLine}–${endLine}` : `Блок #${i + 1}`}</span><span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${pillCls}">${label} • ${seg.score}%</span></div><span class="text-xs text-slate-600 dark:text-zinc-300">${escapeHtml(seg.reason)}</span></div><div class="text-xs sm:text-[13px] text-slate-900 dark:text-zinc-100 leading-relaxed ${isCodeMode ? 'font-mono overflow-x-auto' : ''}">${numberedContent}</div><div id="seg-detail-${i}" class="hidden pt-2 border-t border-black/5 dark:border-white/5 text-[11px] text-slate-600 dark:text-zinc-400"><strong>Детальный разбор оценки:</strong> Оценка признаков ИИ — <strong>${seg.score}%</strong> (${label.toLowerCase()}). Технические основания: ${escapeHtml(seg.reason)}.</div></div>`;
+    }).join('');
+}

@@ -1,0 +1,133 @@
+function openShareModal() {
+    document.getElementById('share-modal').classList.remove('hidden');
+    document.getElementById('share-https-notice').classList.toggle('hidden', window.isSecureContext && window.location.protocol === 'https:');
+    setShareUrlMode(state.shareUrlMode);
+    lucide.createIcons();
+}
+function closeShareModal() { document.getElementById('share-modal').classList.add('hidden'); }
+function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(str); let bin = '';
+    bytes.forEach(b => bin += String.fromCharCode(b));
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function base64ToUtf8(b64) {
+    const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+}
+function getBaseSiteUrl() { return window.location.protocol.startsWith('http') ? `${window.location.origin}${window.location.pathname}` : window.location.href.split(/[?#]/)[0]; }
+function buildCurrentShareUrl(mode) {
+    const base = getBaseSiteUrl();
+    if (mode === 'site') return base;
+    const text = (document.getElementById('source-input').value || '').slice(0, 2600);
+    if (!text.trim()) return base;
+    return `${base}#share=${utf8ToBase64(JSON.stringify({ n: state.currentDocName, c: text, s: state.lastReport ? state.lastReport.aiProbability : null }))}`;
+}
+function setShareUrlMode(mode) {
+    state.shareUrlMode = mode;
+    const activeCls = 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white dark:bg-obsidian-card text-slate-900 dark:text-zinc-100 shadow-2xs transition';
+    const idleCls = 'px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-zinc-400 transition';
+    document.getElementById('share-mode-site').className = mode === 'site' ? activeCls : idleCls;
+    document.getElementById('share-mode-analysis').className = mode === 'analysis' ? activeCls : idleCls;
+    const url = buildCurrentShareUrl(mode);
+    document.getElementById('share-url-input').value = url;
+    renderQRCode(url);
+}
+function renderQRCode(url) {
+    const box = document.getElementById('qrcode-box');
+    box.innerHTML = '';
+    const qrTarget = url.length > 900 ? getBaseSiteUrl() : url;
+    if (window.QRCode) {
+        try { new window.QRCode(box, { text: qrTarget, width: 144, height: 144, colorDark: '#0F172A', colorLight: '#FFFFFF', correctLevel: window.QRCode.CorrectLevel.L }); }
+        catch (e) { box.innerHTML = `<span class="text-[11px] text-slate-400">QR доступен по HTTPS</span>`; }
+    }
+}
+async function nativeShareLink() {
+    const url = buildCurrentShareUrl(state.shareUrlMode);
+    const scoreText = state.lastReport ? ` (${state.lastReport.aiProbability}% ИИ — ${state.lastReport.verdictTitle})` : '';
+    if (navigator.share) {
+        try { await navigator.share({ title: `NeoScanAI — ${state.currentDocName}`, text: `Результат проверки «${state.currentDocName}» в NeoScanAI${scoreText}`, url }); showToast('Отправлено через системное меню / AirDrop', 'success'); return; }
+        catch (err) { if (err.name === 'AbortError') return; }
+    }
+    await reliableCopy(url);
+    showToast('Ссылка скопирована в буфер обмена!', 'info');
+}
+function generatePlainTextReport() {
+    const r = state.lastReport;
+    if (!r) return 'NeoScanAI — Отчет еще не сформирован.';
+    return ['VERISCAN AI v5.0 — ОТЧЕТ', `Документ: ${state.currentDocName}`, `Тип: ${r.contentType}`, `Вероятность ИИ: ${r.aiProbability}% (${r.verdictTitle})`, `Обоснование: ${r.verdictSummary}`, '', '--- ВОПРОСЫ ДЛЯ ДОПРОСА АВТОРА ---', ...(r.defenseQuestions || []).map((q, i) => `${i + 1}. [${q.target}] ${q.question}\n   Эталон: ${q.expectedAnswer}`)].join('\n');
+}
+async function nativeShareReportFile() {
+    const text = generatePlainTextReport();
+    const fileName = `NeoScanAI_Report_${state.currentDocName.replace(/[^a-zA-Z0-9а-яА-Я_-]/g, '_')}.txt`;
+    try {
+        const file = new File([text], fileName, { type: 'text/plain;charset=utf-8' });
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: `Отчет NeoScanAI — ${state.currentDocName}` });
+            showToast('Файл отчета отправлен!', 'success'); return;
+        }
+    } catch (err) { if (err.name === 'AbortError') return; }
+    downloadTextReport();
+}
+function downloadTextReport() {
+    const blob = new Blob([generatePlainTextReport()], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob); const a = document.createElement('a');
+    a.href = url; a.download = `NeoScanAI_Report_${Date.now()}.txt`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    showToast('Отчет сохранен в формате .txt', 'success');
+}
+async function copyShareUrl() {
+    const ok = await reliableCopy(document.getElementById('share-url-input').value);
+    showToast(ok ? 'Ссылка скопирована!' : 'Скопируйте ссылку вручную.', ok ? 'success' : 'warning');
+}
+async function copyJsonReport() {
+    if (!state.lastReport) return;
+    const ok = await reliableCopy(JSON.stringify(state.lastReport, null, 2));
+    showToast(ok ? 'JSON-отчет скопирован' : 'Ошибка копирования', ok ? 'success' : 'warning');
+}
+async function reliableCopy(text) {
+    if (navigator.clipboard && window.isSecureContext) { try { await navigator.clipboard.writeText(text); return true; } catch (e) {} }
+    try { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.top = '-9999px'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch (e) { return false; }
+}
+function tryRestoreFromShareHash() {
+    if (!window.location.hash || !window.location.hash.startsWith('#share=')) return false;
+    try {
+        const decoded = JSON.parse(base64ToUtf8(window.location.hash.slice('#share='.length)));
+        if (decoded && decoded.c) {
+            state.currentDocId = 'shared_' + Date.now();
+            state.currentDocName = decoded.n || 'Общий_документ.txt';
+            document.getElementById('source-input').value = decoded.c;
+            document.getElementById('current-doc-name').textContent = state.currentDocName;
+            handleEditorInput(); runAnalysis(); return true;
+        }
+    } catch (e) {}
+    return false;
+}
+function exportLibraryJson() {
+    const blob = new Blob([JSON.stringify(state.library, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob); const a = document.createElement('a');
+    a.href = url; a.download = 'neoscan_mediateka.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    showToast('Медиатека экспортирована в JSON', 'success');
+}
+function importLibraryJson(e) {
+    const file = e.target.files?.[0]; if (!file) return;
+    if (!sb || !currentUser) {
+        e.target.value = '';
+        showToast('Войдите в аккаунт для импорта в личную Медиатеку', 'warning');
+        return;
+    }
+    const reader = new FileReader();
+    reader.onload = ev => {
+        try {
+            const data = JSON.parse(ev.target.result);
+            if (Array.isArray(data)) {
+                state.library = data.slice(0, 25);
+                persistLibrary();
+                renderLibrary();
+                closeShareModal();
+                showToast(`Импортировано в ваш аккаунт: ${state.library.length}`, 'success');
+            }
+        } catch (err) { showToast('Неверный формат JSON', 'warning'); }
+    };
+    reader.readAsText(file); e.target.value = '';
+}
