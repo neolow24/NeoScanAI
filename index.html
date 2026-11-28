@@ -914,7 +914,7 @@
                         </div>
                         <label class="flex items-start gap-2 text-xs">
                             <input id="room-strict-exam" type="checkbox" checked class="mt-0.5 accent-indigo-600">
-                            <span><strong>Режим экзамена.</strong> Запрещает вставку. Уход со вкладки после начала защиты завершает попытку.</span>
+                            <span><strong>Режим экзамена.</strong> Запрещает вставку. Уход со вкладки после входа в комнату завершает попытку.</span>
                         </label>
                         <div>
                             <label for="room-create-task" class="block text-[11px] font-medium text-slate-500 dark:text-zinc-400 mb-1">
@@ -1077,7 +1077,7 @@
 
                         <div id="stu-defense-note" class="hidden p-3 rounded-xl bg-rose-50/80 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-800 dark:text-rose-200 text-[11px] flex items-start gap-2">
                             <i data-lucide="shield-alert" class="w-4 h-4 shrink-0 mt-0.5"></i>
-                            <span>После начала защиты сервер сохраняет работу и запускает таймер для трёх ответов.</span>
+                            <span>Экзамен: вставка отключена. После входа в комнату выход из вкладки завершит попытку.</span>
                         </div>
 
                         <!-- Блок открывается ТОЛЬКО после успешной проверки кода комнаты через RPC -->
@@ -1186,8 +1186,8 @@
     <script src="assets/js/ui.js" defer></script>
     <script src="assets/js/supabase-client.js" defer></script>
     <script src="assets/js/account.js" defer></script>
-    <script src="assets/js/classroom.js" defer></script>
-    <script src="assets/js/admin.js" defer></script>
-    <script src="assets/js/events.js" defer></script>
+    <script src="assets/js/classroom.js?v=exam-3" defer></script>
+    <script src="assets/js/admin.js?v=admin-2" defer></script>
+    <script src="assets/js/events.js?v=admin-2" defer></script>
 </body>
 </html>

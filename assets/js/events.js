@@ -1,11 +1,12 @@
 // Обработчики выбираются по имени. Значения data-* передаются как данные.
 const uiActions = Object.freeze({
+    'admin-delete-account': (event, element) => adminDeleteAccount(element.dataset.userId, element.dataset.email),
     'admin-change-role': (event, element) => adminModifyUser(element.dataset.userId, 0, element.dataset.role, null),
     'admin-credits-add-1000': (event, element) => adminModifyUser(element.dataset.userId, 1000, null, null),
-    'admin-credits-add-50': (event, element) => adminModifyUser(element.dataset.userId, 50, null, null),
-    'admin-credits-subtract-50': (event, element) => adminModifyUser(element.dataset.userId, -50, null, null),
+    'admin-credits-add-500': (event, element) => adminModifyUser(element.dataset.userId, 500, null, null),
+    'admin-credits-add-100': (event, element) => adminModifyUser(element.dataset.userId, 100, null, null),
     'admin-toggle-admin': (event, element) => adminToggleAdmin(element.dataset.userId, element.dataset.makeAdmin === 'true', element.dataset.email),
-    'admin-zero-credits': (event, element) => adminZeroCredits(element.dataset.userId, Number(element.dataset.credits) || 0),
+    'admin-zero-credits': (event, element) => adminZeroCredits(element.dataset.userId),
     'analyze-current-submission': () => analyzeCurrentSubmission(),
     'close-submission-dialog': () => document.getElementById('submission-dialog').close(),
     'apply-provider-preset': () => applyProviderPreset(),

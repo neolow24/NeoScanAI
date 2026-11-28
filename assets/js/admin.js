@@ -6,16 +6,24 @@ async function loadAdminUsers() {
     const tbody = document.getElementById('admin-users-tbody');
     if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-slate-400">Загрузка списка...</td></tr>`;
 
-    const { data, error } = await sb.rpc('admin_get_users');
-    if (error) {
+    try {
+        const users = [];
+        const pageSize = 100;
+        for (let offset = 0; ; offset += pageSize) {
+            const { data, error } = await sb.rpc('admin_get_users').range(offset, offset + pageSize - 1);
+            if (error) throw error;
+            if (!Array.isArray(data)) throw new Error('Сервер вернул неверный формат списка');
+            users.push(...data);
+            if (data.length < pageSize) break;
+        }
+        if (!currentProfile?.is_admin) return;
+        adminUsersCache = users;
+        renderAdminUsersTable();
+        const countEl = document.getElementById('admin-users-count');
+        if (countEl) countEl.textContent = `${users.length} польз.`;
+    } catch (error) {
         if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-rose-600">${escapeHtml(error.message)}</td></tr>`;
-        return;
     }
-
-    adminUsersCache = data || [];
-    const countEl = document.getElementById('admin-users-count');
-    if (countEl) countEl.textContent = `${adminUsersCache.length} польз.`;
-    renderAdminUsersTable();
 }
 
 function renderAdminUsersTable() {
@@ -56,6 +64,10 @@ function renderAdminUsersTable() {
 
 
 
+        const canManage = !isSuperAdmin && (!isTargetAdmin || currentProfile?.is_super_admin);
+        const deleteBtn = canManage && currentProfile?.is_super_admin
+            ? `<button type="button" data-on-click="admin-delete-account" data-user-id="${escapeHtml(u.user_id)}" data-email="${escapeHtml(u.email)}" class="px-2 py-1 rounded bg-rose-600 text-white">Удалить аккаунт</button>`
+            : '';
         return `
             <tr class="hover:bg-slate-50/70 dark:hover:bg-obsidian-panel/50">
                 <td class="py-2 px-2.5">
@@ -75,11 +87,13 @@ function renderAdminUsersTable() {
                 </td>
                 <td class="py-2 px-2.5 text-right">
                     <div class="inline-flex flex-wrap items-center justify-end gap-1">
+                        ${canManage ? `
                         <button type="button" data-on-click="admin-credits-add-1000" data-user-id="${escapeHtml(u.user_id)}" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono font-bold transition" title="Выдать +1000 кредитов">+1к</button>
-                        <button type="button" data-on-click="admin-credits-add-50" data-user-id="${escapeHtml(u.user_id)}" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono font-semibold transition">+50</button>
-                        <button type="button" data-on-click="admin-credits-subtract-50" data-user-id="${escapeHtml(u.user_id)}" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 font-mono font-semibold transition">-50</button>
+                        <button type="button" data-on-click="admin-credits-add-500" data-user-id="${escapeHtml(u.user_id)}" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono font-semibold transition">+500</button>
+                        <button type="button" data-on-click="admin-credits-add-100" data-user-id="${escapeHtml(u.user_id)}" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 font-mono font-semibold transition">+100</button>
                         <button type="button" data-on-click="admin-zero-credits" data-user-id="${escapeHtml(u.user_id)}" data-credits="${Number(u.credits) || 0}" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 font-semibold transition" title="Забрать все кредиты">0</button>
                         <button type="button" data-on-click="admin-change-role" data-user-id="${escapeHtml(u.user_id)}" data-role="${nextRole}" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-semibold transition" title="Сменить роль на: ${nextRole}">${isTeacher ? '→ Студ.' : '→ Преп.'}</button>
+                        ` : ''}
                         ${adminActionBtn}
                         ${deleteBtn}
                     </div>
@@ -121,9 +135,23 @@ function adminToggleAdmin(targetUserId, makeAdmin, email) {
     adminModifyUser(targetUserId, 0, null, makeAdmin);
 }
 
-function adminZeroCredits(targetUserId, currentCredits) {
-    if (!currentCredits) return;
-    if (!confirm(`Обнулить все ${currentCredits} кредитов у этого пользователя?`)) return;
-    adminModifyUser(targetUserId, -Math.abs(currentCredits), null, null);
+async function adminZeroCredits(targetUserId) {
+    if (!confirm('Обнулить баланс пользователя?')) return;
+    await runAdminAccountAction('admin_reset_credits', targetUserId, 'Баланс обнулён');
 }
 
+async function adminDeleteAccount(targetUserId, email) {
+    if (!confirm(`Удалить аккаунт ${email}? Его комнаты, работы и документы будут удалены без восстановления.`)) return;
+    await runAdminAccountAction('admin_delete_account', targetUserId, 'Аккаунт удалён');
+}
+
+async function runAdminAccountAction(action, userId, successMessage) {
+    try {
+        const { data, error } = await sb.rpc(action, { p_user: userId });
+        if (error || !data) throw new Error(error?.message || 'Аккаунт защищён или не найден');
+        showToast(successMessage, 'success');
+        await loadAdminUsers();
+    } catch (error) {
+        showToast(error.message, 'warning');
+    }
+}
