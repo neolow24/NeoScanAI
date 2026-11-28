@@ -111,7 +111,7 @@ async function processImageOCR(file, name) {
         // 2. Cloud Vision включается только при явно выбранном Cloud Auto.
         const userCredits = typeof currentProfile?.credits === 'number' ? currentProfile.credits : 0;
         const shouldUseCloudVision = !extracted && (
-            state.config.mode === 'cloud_free'
+            Boolean(cloudModes[state.config.mode])
         );
 
         if (shouldUseCloudVision) {
@@ -226,6 +226,7 @@ async function extractTextWithCloudVision(file) {
             },
             body: JSON.stringify({
                 action: 'ocr',
+                provider: cloudModes[state.config.mode]?.provider || 'gemini',
                 imageBase64
             })
         });

@@ -1,3 +1,8 @@
+const cloudModes = Object.freeze({
+    cloud_free: { provider: 'gemini', name: 'Gemini', price: 5 },
+    cloud_claude: { provider: 'claude', name: 'Claude', price: 3 }
+});
+
 function rotateDefenseQuestions() {
     state.defenseRotation += 1;
     if (!state.lastReport) return;
@@ -130,17 +135,18 @@ async function runAnalysis(mode = state.config.mode) {
 
     let report = null, engineLabel = 'NeoScanAI Core (Офлайн)', usedCloud = false, piiMaskedCount = 0;
     let effectiveMode = mode;
+    const cloud = cloudModes[mode];
 
     // Проверяем кэш для облачных режимов: одинаковый текст всегда дает тот же % и не тратит кредит повторно
-    if (effectiveMode === 'cloud_free' || (effectiveMode === 'custom' && state.config.apiKey && state.config.endpoint)) {
+    if (cloudModes[effectiveMode] || (effectiveMode === 'custom' && state.config.apiKey && state.config.endpoint)) {
         const cacheKey = buildAnalysisCacheKey(rawText, effectiveMode);
         const cached = readCachedAnalysis(cacheKey);
         if (cached && cached.report) {
             report = JSON.parse(JSON.stringify(cached.report));
             usedCloud = true;
             piiMaskedCount = cached.piiMaskedCount || 0;
-            engineLabel = effectiveMode === 'cloud_free'
-                ? 'Cloud Auto ИИ (из кэша • 0 кред.)'
+            engineLabel = cloudModes[effectiveMode]
+                ? `${cloud.name} (из кэша • 0 кред.)`
                 : `API: ${state.config.model} (из кэша)`;
             state.lastReport = report;
             const libItem = state.library.find(x => x.id === state.currentDocId);
@@ -152,8 +158,8 @@ async function runAnalysis(mode = state.config.mode) {
         }
     }
 
-    // Проверяем сессию и баланс ДО запроса (списываем только после успешного ответа)
-    if (effectiveMode === 'cloud_free') {
+    // Проверяем сессию и предварительный баланс
+    if (cloudModes[effectiveMode]) {
         if (sb && !currentUser) {
             try {
                 const { data: { session } } = await sb.auth.getSession();
@@ -161,33 +167,33 @@ async function runAnalysis(mode = state.config.mode) {
             } catch (_) {}
         }
         if (!sb || !currentUser) {
-            showToast('Облачный ИИ стоит 1 кредит. Войдите в аккаунт, пока используем бесплатный Core v5.', 'warning');
+            showToast(`Для ${cloud.name} войдите в аккаунт. Используем бесплатный Core v5.`, 'warning');
             effectiveMode = 'local';
         } else {
             if (!currentProfile || typeof currentProfile.credits !== 'number') {
                 await loadUserProfile();
             }
-            if (currentProfile && typeof currentProfile.credits === 'number' && currentProfile.credits < 1) {
-                showToast('Недостаточно кредитов для Cloud Auto (нужен 1 кред.). Переключаемся на бесплатный Core v5.', 'warning');
+            if (currentProfile && typeof currentProfile.credits === 'number' && currentProfile.credits < cloud.price) {
+                showToast(`Для ${cloud.name} нужно ${cloud.price} кредитов. Используем бесплатный Core v5.`, 'warning');
                 effectiveMode = 'local';
             }
         }
     }
 
-    if (effectiveMode === 'cloud_free' || (effectiveMode === 'custom' && state.config.apiKey && state.config.endpoint)) {
+    if (cloudModes[effectiveMode] || (effectiveMode === 'custom' && state.config.apiKey && state.config.endpoint)) {
         try {
             let payloadText = rawText;
             if (state.config.maskPii) { const res = maskSensitiveData(rawText); payloadText = res.text; piiMaskedCount = res.maskedCount; }
-            document.getElementById('loading-title').textContent = effectiveMode === 'cloud_free' ? 'Подключение к облачному ИИ (Cloud Auto)...' : `Запрос к вашему API (${state.config.model})...`;
+            document.getElementById('loading-title').textContent = cloudModes[effectiveMode] ? `Подключение к ${cloud.name}…` : `Запрос к вашему API (${state.config.model})...`;
             bar.style.width = '65%';
 
             const llmJson = await fetchCloudAnalysis(payloadText, effectiveMode);
             report = reconcileExternalReport(llmJson, rawText);
             usedCloud = true;
 
-            // Для Cloud Auto кредит списывается строго на сервере внутри smooth-service;
+            // Кредиты списываются строго на сервере внутри smooth-service;
             // здесь только синхронизируем отображение баланса, если сервер не вернул его в метаданных
-            if (effectiveMode === 'cloud_free') {
+            if (cloudModes[effectiveMode]) {
                 if (typeof llmJson?._serverCredits === 'number') {
                     if (!currentProfile) currentProfile = { user_id: currentUser.id };
                     currentProfile.credits = llmJson._serverCredits;
@@ -200,7 +206,7 @@ async function runAnalysis(mode = state.config.mode) {
             const cacheKey = buildAnalysisCacheKey(rawText, effectiveMode);
             writeCachedAnalysis(cacheKey, { report, piiMaskedCount });
 
-            engineLabel = effectiveMode === 'cloud_free' ? 'Cloud Auto ИИ (-1 кред.)' : `API: ${state.config.model}`;
+            engineLabel = cloudModes[effectiveMode] ? `${cloud.name} (-${cloud.price} кред.)` : `API: ${state.config.model}`;
         } catch (err) {
             console.error('Cloud AI error:', err);
             const reason = err.name === 'AbortError' ? 'таймаут 45 сек' : err.message;
@@ -228,8 +234,8 @@ async function fetchCloudAnalysis(textToSend, mode) {
     const timeoutId = setTimeout(() => controller.abort(), 45000);
 
     try {
-        // Режим Cloud Auto (1 кред.) — запрос через скрытый прокси Supabase Edge Function (smooth-service)
-        if (mode === 'cloud_free') {
+        const cloud = cloudModes[mode];
+        if (cloud) {
             if (!sb) throw new Error('Supabase не подключен');
             const { data: { session } } = await sb.auth.getSession();
             if (!session?.access_token) throw new Error('Войдите в аккаунт для Cloud Auto');
@@ -243,6 +249,7 @@ async function fetchCloudAnalysis(textToSend, mode) {
                     'Authorization': `Bearer ${session.access_token}`
                 },
                 body: JSON.stringify({
+                    provider: cloud.provider,
                     text: textToSend.slice(0, 6000)
                 })
             });

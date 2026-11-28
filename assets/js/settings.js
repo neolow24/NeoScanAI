@@ -71,6 +71,6 @@ function updateHeaderEngineBadge() {
     const dot = document.getElementById('header-engine-dot');
     const label = document.getElementById('header-engine-label');
     if (state.config.mode === 'custom' && state.config.apiKey) { dot.className = 'w-2 h-2 rounded-full bg-indigo-500 shrink-0'; label.textContent = state.config.model || 'Свой API'; }
-    else if (state.config.mode === 'cloud_free') { dot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0'; label.textContent = 'Cloud Auto'; }
+    else if (cloudModes[state.config.mode]) { dot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0'; label.textContent = cloudModes[state.config.mode].name; }
     else { dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0'; label.textContent = 'Core v5 (Офлайн)'; }
 }
