@@ -5,18 +5,19 @@ function classifyScore(score) {
 }
 
 function detectContentType(text) {
-    const cpp = (text.match(/(#include\s*<[^>]+>|using\s+namespace\s+std|std::|cin\s*>>|cout\s*<<|scanf\s*\(|printf\s*\(|int\s+main\s*\(|vector<|long\s+long)/g) || []).length;
-    const py = (text.match(/\b(def|elif|None|True|False|self|isinstance|defaultdict|Optional|List|Dict|Tuple|import|from|range\(|input\(\)\.split)\b/g) || []).length;
-    const pas = (text.match(/\b(program|writeln|readln|integer|longint|boolean|begin|end\.|:=)\b/gi) || []).length;
-    const js = (text.match(/\b(function|const|let|var|console\.log|=>|Array\.isArray|typeof|document\.|async|await)\b/g) || []).length;
-    const html = (text.match(/<\/?(div|span|html|head|body|section|script|style|button|p|h1|h2)\b/gi) || []).length;
-    const java = (text.match(/\b(public|private|protected|class|static\s+void|System\.out|Scanner)\b/g) || []).length;
+    const count = pattern => text.match(pattern)?.length ?? 0;
+    const cpp = count(/#include[ \t]*[<"]|\busing\s+namespace\s+\w+\s*;|\bstd::|\b(?:cin\s*>>|cout\s*<<|int\s+main\s*\(|vector\s*<)|(?<!\.)\b(?:scanf|printf)\s*\(|\blong[ \t]+long[ \t]+\w+[ \t]*[=;,]/g);
+    const py = count(/^[ \t]*(?:async[ \t]+)?def[ \t]+\w+[ \t]*\(/gm)
+        + count(/^[ \t]*(?:from[ \t]+[\w.]+[ \t]+)?import[ \t]+(?:[\w.]+(?:[ \t]+as[ \t]+\w+)?(?:[ \t]*,[ \t]*[\w.]+(?:[ \t]+as[ \t]+\w+)?)*|\*|\()[ \t]*(?:#.*)?$/gm)
+        + count(/^[ \t]*(?:(?:if|elif|for|while|with|except|class)[ \t]+[^\n]+|else|try|finally):[ \t]*(?:#.*)?$/gm)
+        + count(/^[ \t]*(?:print[ \t]*\(|\w+[ \t]*=[ \t]*(?:input|range|int|float)[ \t]*\()/gm);
+    const pas = count(/^[ \t]*program[ \t]+\w+[ \t]*;|^[ \t]*end\.[ \t]*$|\b(?:writeln|readln)[ \t]*\(/gim);
+    const js = count(/\bfunction[ \t]*(?:\w+[ \t]*)?\(|\b(?:const|let|var)[ \t]+[\w$]+[ \t]*=|=>|\b(?:console\.\w+|Array\.isArray|document\.\w+)[ \t]*\(/g);
+    const html = count(/<\/?(?:div|span|html|head|body|section|script|style|button|p|h1|h2)(?:[ \t\r\n][^<>]*|\/?)>/gi);
+    const java = count(/\b(?:public|private|protected)[ \t]+class[ \t]+\w+|\bstatic[ \t]+void[ \t]+\w+[ \t]*\(|\bSystem\.out\.|\bnew[ \t]+Scanner[ \t]*\(/g);
 
     const maxHits = Math.max(cpp, py, pas, js, html, java);
-    const codePunct = (text.match(/[{}();=]/g) || []).length;
-    const isCode = maxHits >= 2 || (maxHits >= 1 && codePunct >= 3);
-
-    if (!isCode) return { isCode: false, lang: 'Текст', ext: 'txt' };
+    if (!maxHits) return { isCode: false, lang: 'Текст', ext: 'txt' };
     if (cpp === maxHits) return { isCode: true, lang: 'C++', ext: 'cpp' };
     if (py === maxHits) return { isCode: true, lang: 'Python', ext: 'py' };
     if (pas === maxHits) return { isCode: true, lang: 'Pascal', ext: 'pas' };
@@ -461,7 +462,7 @@ function computeWeightedStats(segments) {
 
 function reconcileExternalReport(llmData, originalText) {
     const local = analyzeLocally(originalText);
-    const merged = { ...local, ...llmData };
+    const merged = { ...local, ...llmData, contentType: local.contentType };
     if (Array.isArray(llmData.segments) && llmData.segments.length > 0) {
         merged.segments = llmData.segments.map(s => {
             const sc = typeof s.score === 'number' ? s.score : (s.status === 'ai' ? 86 : (s.status === 'human' ? 16 : 50));
