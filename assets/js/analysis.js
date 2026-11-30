@@ -19,19 +19,11 @@ function checkAuthorAnswer(idx) {
     const box = document.getElementById(`defense-feedback-${idx}`);
     if (val.length < 6) return showToast('Введите ответ автора (минимум 6 символов).', 'warning');
 
-    const matched = (q.keywords || []).filter(k => val.includes(k.toLowerCase()));
-    const redFlag = /(не знаю|хз|чатгпт|chatgpt|скопировал|не помню|просто так)/i.test(val);
+    // Local keyword matching cannot establish semantic correctness or authorship.
     box.classList.remove('hidden');
-    if (redFlag || (matched.length === 0 && val.length < 35)) {
-        box.className = 'mt-2.5 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-xs text-rose-800 dark:text-rose-200';
-        box.innerHTML = `<strong>⚠️ Похоже на копипаст:</strong> В ответе не раскрыта техническая суть конструкции. Эталон: <em>${escapeHtml(q.expectedAnswer)}</em>`;
-    } else if (matched.length >= 2 || val.length >= 60) {
-        box.className = 'mt-2.5 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-xs text-emerald-800 dark:text-emerald-200';
-        box.innerHTML = `<strong>✅ Автор понимает код:</strong> Названы ключевые концепции (${matched.length ? matched.join(', ') : 'точное техническое объяснение'}).`;
-    } else {
-        box.className = 'mt-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-xs text-amber-800 dark:text-amber-200';
-        box.innerHTML = `<strong>⚡ Частичное понимание:</strong> Ответ в верном направлении, уточните детали работы граничных случаев.`;
-    }
+    box.className = 'mt-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-xs text-amber-800 dark:text-amber-200';
+    box.textContent = 'Требуется проверка преподавателем. Локальный движок не может надежно оценить смысл ответа. Откройте эталон и сопоставьте ответ с исходным кодом.';
+
 }
 
 function toggleSpoiler(idx) {
