@@ -2,6 +2,7 @@ const state = {
     currentDocId: 'preset_cpp_human',
     currentDocName: 'binsearch_contest.cpp',
     library: [],
+    analysisRun: null,
     lastReport: null,
     lastAnalyzedText: '',
     defenseRotation: 0,
@@ -226,7 +227,7 @@ function loadPreset(key, autoRun = true) {
 function clearEditor() {
     document.getElementById('source-input').value = '';
     state.currentDocId = null;
-    state.currentDocName = 'Новый_документ.txt';
+    state.currentDocName = 'Ввод из редактора';
     document.getElementById('current-doc-name').textContent = state.currentDocName;
     handleEditorInput();
     renderLibrary();
@@ -246,8 +247,21 @@ function switchInputTab(tab) {
     });
 }
 
-function handleEditorInput() {
+function handleEditorInput(userEdit = false) {
     const text = document.getElementById('source-input').value;
+    if (userEdit && state.currentDocId?.startsWith('preset_')) {
+        state.currentDocId = null;
+        state.currentDocName = 'Ввод из редактора';
+        document.getElementById('current-doc-name').textContent = state.currentDocName;
+    }
+    const run = state.analysisRun;
+    if (run && (run.text !== text || run.docName !== state.currentDocName)) {
+        state.analysisRun = null;
+        state.lastReport = null;
+        state.lastAnalyzedText = '';
+        document.getElementById('loading-panel').classList.add('hidden');
+        document.getElementById('results-section').classList.add('hidden');
+    }
     document.getElementById('stat-chars').textContent = text.length.toLocaleString('ru-RU');
     document.getElementById('stat-words').textContent = (text.trim() ? text.trim().split(/\s+/).length : 0).toLocaleString('ru-RU');
     document.getElementById('stat-lines').textContent = (text ? text.split(/\r\n|\r|\n/).length : 0).toLocaleString('ru-RU');
