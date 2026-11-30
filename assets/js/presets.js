@@ -46,7 +46,7 @@ int main() {
     }
 
     // test output
-    cout<<ans<<"\n";
+    cout<<ans<<"\\n";
     return 0;
 }`
             },
