@@ -189,10 +189,10 @@ function scoreCodeSegment(segText) {
     const localScore = Math.max(4, Math.min(97, Math.round(50 + delta)));
     const strength = Math.min(1, evidence);
     const reason = localScore >= 65
-        ? (reasonsAi.join('; ') || 'стерильное форматирование и шаблонная структура ИИ')
+        ? (reasonsAi.join('; ') || 'Недостаточно конкретных локальных признаков')
         : localScore <= 35
             ? (reasonsHuman.join('; ') || 'живой информатический стиль без шаблонов ИИ')
-            : ([...reasonsAi.slice(0, 1), ...reasonsHuman.slice(0, 1)].join(' + ') || 'сочетание чистого шаблона и ручных правок');
+            : ([...reasonsAi.slice(0, 1), ...reasonsHuman.slice(0, 1)].join(' + ') || 'Недостаточно конкретных локальных признаков');
     return { localScore, strength, reason };
 }
 
@@ -408,19 +408,12 @@ function analyzeLocally(rawText) {
     if (/:\s*(List|Dict|Optional|Tuple|int|float|str)\b/.test(rawText)) lexicalMarkers.push({ text: 'Type Hints (: int / List[...])', kind: 'ai', category: 'Аннотации типов ИИ' });
     if (isCode && ops.slitkiCount === 0 && ops.wellSpacedOps >= 3 && !inf.isStrongCompetitive) lexicalMarkers.push({ text: `0 слитков (${ops.cleanSpacingRatio}% пробелы)`, kind: 'ai', category: 'Стерильное форматирование' });
 
-    let verdictTitle = 'Неоднозначные признаки';
-    let verdictSummary = `Документ сочетает сгенерированные фрагменты (${distribution.ai}%), смешанные блоки (${distribution.mixed}%) и ручные правки (${distribution.human}%).`;
-    if (aiProbability >= 65) {
-        verdictTitle = 'Выраженные признаки ИИ';
-        verdictSummary = isCode
-            ? `Код на ${aiProbability}% соответствует генерации ИИ: академические многословные имена переменных, строгая типизация, учебные комментарии и 100% стерильные пробелы вокруг операторов.`
-            : `Текст на ${aiProbability}% соответствует стилю ИИ: высокая плотность канцелярских предлогов и клише («${foundPreps.slice(0, 2).join('», «')}») при монотонном ритме предложений.`;
-    } else if (aiProbability <= 35) {
-        verdictTitle = 'Мало признаков ИИ';
-        verdictSummary = isCode
-            ? `Код написан человеком (${aiProbability}% ИИ): присутствуют информатические конструкции (${inf.constructsFound.slice(0, 2).join(', ') || 'компактный синтаксис'}), короткие переменные (${inf.shortVars.slice(0, 4).join(', ') || 'i, n, ans'}) и ${ops.slitkiCount} операторных «слитков».`
-            : `Естественный авторский текст (${aiProbability}% ИИ): живая структура предложений без шаблонных вводных связок ИИ.`;
-    }
+    const observed = lexicalMarkers.filter(m => m.kind === 'ai').map(m => m.text);
+    if (isCode && docstringCount) observed.push(`Docstring / JSDoc: ${docstringCount}`);
+    if (isCode && ops.wellSpacedOps > 0) observed.push(`Операторы с пробелами: ${ops.wellSpacedOps}; без пробелов: ${ops.slitkiCount}`);
+    if (!isCode && allSentences.length >= 5 && burstinessCV < 0.32) observed.push(`Ровный ритм (CV ${burstinessCV.toFixed(2)})`);
+    const verdictTitle = aiProbability >= 65 ? 'Выраженные признаки ИИ' : aiProbability <= 35 ? 'Мало признаков ИИ' : 'Неоднозначные признаки';
+    const verdictSummary = `Стилометрическая оценка: ${aiProbability}%. ${observed.length ? 'Обнаруженные признаки: ' + observed.join('; ') + '.' : 'Конкретные признаки ИИ в сводке не выявлены.'} Оценка не доказывает авторство.`;
 
     return {
         aiProbability, contentType: isCode ? `Программный код (${info.lang})` : 'Текст', verdictTitle, verdictSummary, distribution,
