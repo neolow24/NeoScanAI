@@ -61,7 +61,7 @@
 
             <!-- Действия в шапке: Сдать по коду, Поделиться, Настройки ИИ, Тема, Баланс кредитов и Личный кабинет -->
             <div class="flex items-center gap-2">
-                <button data-on-click="open-student-submit-modal" id="header-student-btn" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 shadow-2xs dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 dark:hover:bg-emerald-500/25 transition" title="Войти как студент и сдать работу по 6-значному коду комнаты">
+                <button data-on-click="open-student-submit-modal" id="header-student-btn" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 shadow-2xs dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 dark:hover:bg-emerald-500/25 transition" title="Войти как студент и сдать работу по 10-символьному коду комнаты">
                     <i data-lucide="graduation-cap" class="w-3.5 h-3.5 shrink-0"></i>
                     <span class="hidden md:inline">Сдать по коду</span>
                 </button>
@@ -1091,7 +1091,7 @@
                     <div id="stu-step-1" class="space-y-4">
                         <div class="flex items-end gap-2">
                             <div class="flex-1">
-                                <label for="stu-room-code" class="block font-semibold text-slate-700 dark:text-zinc-300 mb-1">Код комнаты (6 символов)</label>
+                                <label for="stu-room-code" class="block font-semibold text-slate-700 dark:text-zinc-300 mb-1">Код комнаты (10 символов)</label>
                                 <input id="stu-room-code" type="text" maxlength="10" data-on-keydown="verify-room-on-enter" placeholder="Например: K7M92P3WQ4" class="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-bg font-mono uppercase tracking-wider text-sm text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
                             </div>
                             <button type="button" data-on-click="verify-student-room-code" id="stu-check-room-btn" class="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-zinc-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-zinc-900 font-semibold shrink-0 transition">Проверить код</button>
