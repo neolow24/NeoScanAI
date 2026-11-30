@@ -994,6 +994,33 @@
 
                 </div>
 
+                <section class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-slate-200 dark:border-obsidian-border space-y-3">
+                    <h3 class="font-bold">Промокоды</h3>
+                    <form data-on-submit="redeem-credit-promo" class="flex flex-wrap gap-2">
+                        <input name="code" required maxlength="64" autocomplete="off" spellcheck="false" aria-label="Промокод" placeholder="Ввести промокод" class="min-w-0 rounded-lg border border-slate-300 dark:border-obsidian-border bg-white dark:bg-obsidian-bg px-3 py-2 text-slate-900 dark:text-zinc-100 flex-1">
+                        <button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-white font-semibold">Активировать</button>
+                    </form>
+                    <div id="owner-credit-promos" class="hidden space-y-3 border-t border-slate-200 dark:border-obsidian-border pt-3">
+                        <h4 class="font-semibold">Управление промокодами</h4>
+                        <div id="owner-promo-list" class="max-h-52 overflow-y-auto space-y-2 text-xs"></div>
+                        <form id="owner-promo-form" data-on-submit="save-credit-promo" class="space-y-3">
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <label class="grid gap-1">Название<input name="label" required maxlength="80" class="min-w-0 rounded-lg border border-slate-300 dark:border-obsidian-border bg-white dark:bg-obsidian-bg px-3 py-2 text-slate-900 dark:text-zinc-100"></label>
+                                <label class="grid gap-1">Код<input name="code" maxlength="64" autocomplete="off" spellcheck="false" class="min-w-0 rounded-lg border border-slate-300 dark:border-obsidian-border bg-white dark:bg-obsidian-bg px-3 py-2 text-slate-900 dark:text-zinc-100"></label>
+                                <label class="grid gap-1">Кредиты<select name="credits" class="min-w-0 rounded-lg border border-slate-300 dark:border-obsidian-border bg-white dark:bg-obsidian-bg px-3 py-2 text-slate-900 dark:text-zinc-100"><option>100</option><option>300</option><option>500</option><option>1000</option></select></label>
+                                <label class="grid gap-1">Лимит активаций<input type="number" name="limit" min="1" max="1000" value="1" required class="min-w-0 rounded-lg border border-slate-300 dark:border-obsidian-border bg-white dark:bg-obsidian-bg px-3 py-2 text-slate-900 dark:text-zinc-100"></label>
+                            </div>
+                            <label class="flex items-center gap-2"><input type="checkbox" name="active" checked> Активен</label>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" data-on-click="generate-credit-promo" class="rounded-lg border px-3 py-2">Сгенерировать код</button>
+                                <button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-white">Сохранить</button>
+                                <button type="button" data-on-click="reset-credit-promo" class="rounded-lg border px-3 py-2">Новый промокод</button>
+                            </div>
+                            <p id="owner-promo-result" role="status" class="break-all text-xs"></p>
+                        </form>
+                    </div>
+                </section>
+
                 <form data-on-submit="handle-change-password" class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-2.5">
                     <div class="font-bold text-slate-800 dark:text-zinc-100">Сменить пароль</div>
                     <input id="cab-new-pass" type="password" minlength="6" required placeholder="Новый пароль (от 6 символов)" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
@@ -1185,9 +1212,10 @@
     <script src="assets/js/settings.js" defer></script>
     <script src="assets/js/ui.js" defer></script>
     <script src="assets/js/supabase-client.js" defer></script>
-    <script src="assets/js/account.js" defer></script>
-    <script src="assets/js/classroom.js?v=exam-4" defer></script>
+    <script src="assets/js/account.js?v=promo-1" defer></script>
+    <script src="assets/js/classroom.js?v=exam-3" defer></script>
     <script src="assets/js/admin.js?v=admin-2" defer></script>
-    <script src="assets/js/events.js?v=admin-2" defer></script>
+    <script src="assets/js/promos.js" defer></script>
+    <script src="assets/js/events.js?v=promo-1" defer></script>
 </body>
 </html>

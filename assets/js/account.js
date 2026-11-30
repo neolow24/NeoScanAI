@@ -177,6 +177,9 @@ async function openAccountEntry() {
     document.getElementById('cab-meta').textContent = `${currentUser.email} • ${role}`;
     document.getElementById('cab-teacher-section').classList.toggle('hidden', !isTeacher);
     document.getElementById('cab-admin-section').classList.toggle('hidden', !isAdmin);
+    const ownerPromos = document.getElementById('owner-credit-promos');
+    ownerPromos.classList.toggle('hidden', !currentProfile?.is_super_admin);
+    if (currentProfile?.is_super_admin) void loadCreditPromos();
     modalBox.classList.remove('max-w-md', 'max-w-2xl', 'max-w-4xl');
     modalBox.classList.add(isAdmin ? 'max-w-4xl' : isTeacher ? 'max-w-2xl' : 'max-w-md');
     updateCreditsUI();
@@ -188,7 +191,10 @@ async function openAccountEntry() {
 }
 
 function closeAuthModal() { document.getElementById('auth-modal').classList.add('hidden'); }
-function closeCabinetModal() { document.getElementById('cabinet-modal').classList.add('hidden'); }
+function closeCabinetModal() {
+    document.getElementById('cabinet-modal').classList.add('hidden');
+    resetCreditPromoEditor();
+}
 
 function switchAuthView(view) {
     ['login', 'register', 'forgot', 'recovery'].forEach(v => {
