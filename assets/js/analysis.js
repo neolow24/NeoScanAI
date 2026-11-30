@@ -115,7 +115,9 @@ async function runAnalysis(mode = state.config.mode) {
     const rawText = document.getElementById('source-input').value;
     if (!rawText || rawText.trim().length < 12) return showToast('Введите текст или программный код (минимум 12 символов).', 'warning');
 
-    state.lastAnalyzedText = rawText;
+    const run = { text: rawText, docId: state.currentDocId, docName: state.currentDocName };
+    state.analysisRun = run;
+    state.lastReport = null;
     state.segmentFilter = 'all';
     const loading = document.getElementById('loading-panel');
     const results = document.getElementById('results-section');
@@ -140,12 +142,7 @@ async function runAnalysis(mode = state.config.mode) {
             engineLabel = cloudModes[effectiveMode]
                 ? `${cloud.name} (из кэша • 0 кред.)`
                 : `API: ${state.config.model} (из кэша)`;
-            state.lastReport = report;
-            const libItem = state.library.find(x => x.id === state.currentDocId);
-            if (libItem) { libItem.lastScore = report.aiProbability; libItem.content = rawText; persistLibrary(); renderLibrary(); }
-            loading.classList.add('hidden');
-            results.classList.remove('hidden');
-            renderResults(report, engineLabel, usedCloud, piiMaskedCount);
+            finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount);
             return;
         }
     }
@@ -173,6 +170,7 @@ async function runAnalysis(mode = state.config.mode) {
     }
 
     if (cloudModes[effectiveMode] || (effectiveMode === 'custom' && state.config.apiKey && state.config.endpoint)) {
+        if (state.analysisRun !== run) return;
         try {
             let payloadText = rawText;
             if (state.config.maskPii) { const res = maskSensitiveData(rawText); payloadText = res.text; piiMaskedCount = res.maskedCount; }
@@ -200,6 +198,7 @@ async function runAnalysis(mode = state.config.mode) {
 
             engineLabel = cloudModes[effectiveMode] ? `${cloud.name} (-${cloud.price} кред.)` : `API: ${state.config.model}`;
         } catch (err) {
+            if (state.analysisRun !== run) return;
             console.error('Cloud AI error:', err);
             const reason = err.name === 'AbortError' ? 'таймаут 45 сек' : err.message;
             if (err.code === 'GROQ_RATE_LIMIT') {
@@ -211,15 +210,27 @@ async function runAnalysis(mode = state.config.mode) {
     } else {
         document.getElementById('loading-title').textContent = 'Стилометрический анализ NeoScanAI Core...';
         await new Promise(r => setTimeout(r, 220));
+        if (state.analysisRun !== run) return;
         bar.style.width = '90%';
         report = analyzeLocally(rawText);
     }
 
+    finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount);
+}
+
+function finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount) {
+    if (state.analysisRun !== run) return;
+    state.lastAnalyzedText = run.text;
     state.lastReport = report;
-    const libItem = state.library.find(x => x.id === state.currentDocId);
-    if (libItem) { libItem.lastScore = report.aiProbability; libItem.content = rawText; persistLibrary(); renderLibrary(); }
-    loading.classList.add('hidden');
-    results.classList.remove('hidden');
+    const libItem = state.library.find(x => x.id === run.docId);
+    if (libItem) {
+        libItem.lastScore = report.aiProbability;
+        libItem.content = run.text;
+        persistLibrary();
+        renderLibrary();
+    }
+    document.getElementById('loading-panel').classList.add('hidden');
+    document.getElementById('results-section').classList.remove('hidden');
     renderResults(report, engineLabel, usedCloud, piiMaskedCount);
 }
 
