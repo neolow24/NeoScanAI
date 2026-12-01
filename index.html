@@ -532,7 +532,7 @@
                     </div>
                     <div>
                         <h3 class="font-bold text-sm text-slate-900 dark:text-zinc-50">Настройки ИИ и защита данных</h3>
-                        <p class="text-[11px] text-slate-500 dark:text-zinc-400">Локальный движок Core v5, облачные Gemini и Groq или собственный API-ключ</p>
+                        <p class="text-[11px] text-slate-500 dark:text-zinc-400">Core v5, Cloud Auto, Gemini, Groq или собственный API-ключ</p>
                     </div>
                 </div>
                 <button data-on-click="close-settings-modal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200">
@@ -567,10 +567,20 @@
                         <input type="radio" name="ai-mode" value="cloud_groq" data-on-change="on-ai-mode-radio-change" class="mt-1 accent-indigo-600">
                         <div class="space-y-0.5">
                             <div class="font-semibold text-slate-900 dark:text-zinc-100 flex flex-wrap items-center gap-2">
-                                Встроенный облачный ИИ (Cloud Auto с авторезервом)
+                                Groq (облачный анализ)
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/30">⚡ 3 кред.</span>
                             </div>
                             <p class="text-xs text-slate-500 dark:text-zinc-400">Если облако недоступно или не хватает кредитов, сработает бесплатный Core v5.</p>
+                        </div>
+                    </label>
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border cursor-pointer hover:bg-slate-50 dark:hover:bg-obsidian-panel transition">
+                        <input type="radio" name="ai-mode" value="cloud_auto" data-on-change="on-ai-mode-radio-change" class="mt-1 accent-indigo-600">
+                        <div class="space-y-0.5">
+                            <div class="font-semibold text-slate-900 dark:text-zinc-100 flex flex-wrap items-center gap-2">
+                                Встроенный облачный ИИ (Cloud Auto с авторезервом)
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/30">⚡ 1 кред.</span>
+                            </div>
+                            <p class="text-xs text-slate-500 dark:text-zinc-400">Облачный анализ со строгим техническим промптом. При нехватке кредитов, таймауте или сбое автоматически сработает бесплатный Core v5.</p>
                         </div>
                     </label>
                     <label class="flex items-start gap-3 p-3.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border cursor-pointer hover:bg-slate-50 dark:hover:bg-obsidian-panel transition">
@@ -844,7 +854,7 @@
                             <i data-lucide="zap" class="w-4 h-4 text-amber-500"></i>
                             Баланс и промокоды
                         </span>
-                        <span class="text-[10px] text-slate-400 dark:text-zinc-500">Gemini: 5 • Groq: 3 • OCR: 1</span>
+                        <span class="text-[10px] text-slate-400 dark:text-zinc-500">Gemini: 5 • Groq: 3 • Cloud Auto: 1 • OCR: 1</span>
                     </div>
 
                     <div class="p-3.5 rounded-xl bg-white dark:bg-obsidian-bg border border-[#E2E8F0] dark:border-obsidian-border flex items-center justify-between">

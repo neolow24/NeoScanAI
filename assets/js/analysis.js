@@ -1,6 +1,7 @@
 const cloudModes = Object.freeze({
     cloud_free: { provider: 'gemini', name: 'Gemini', price: 5 },
-    cloud_groq: { provider: 'groq', name: 'Cloud Auto (Groq)', price: 3 }
+    cloud_groq: { provider: 'groq', name: 'Groq', price: 3 },
+    cloud_auto: { provider: 'groq', name: 'Cloud Auto', price: 1 }
 });
 
 function rotateDefenseQuestions() {
@@ -115,7 +116,11 @@ async function runAnalysis(mode = state.config.mode) {
     const rawText = document.getElementById('source-input').value;
     if (!rawText || rawText.trim().length < 12) return showToast('Введите текст или программный код (минимум 12 символов).', 'warning');
 
-    const run = { text: rawText, docId: state.currentDocId, docName: state.currentDocName };
+    const previousRun = state.analysisRun;
+    if (mode === 'cloud_auto' && previousRun?.mode === mode && !previousRun.finished
+        && previousRun.text === rawText && previousRun.docId === state.currentDocId) return;
+
+    const run = { text: rawText, docId: state.currentDocId, docName: state.currentDocName, mode, finished: false };
     state.analysisRun = run;
     state.lastReport = null;
     state.segmentFilter = 'all';
@@ -130,10 +135,12 @@ async function runAnalysis(mode = state.config.mode) {
     let report = null, engineLabel = 'NeoScanAI Core (Офлайн)', usedCloud = false, piiMaskedCount = 0;
     let effectiveMode = mode;
     const cloud = cloudModes[mode];
+    const isAuto = mode === 'cloud_auto';
+    const usesExternalAnalysis = cloud || (mode === 'custom' && state.config.apiKey && state.config.endpoint);
+    const cacheKey = usesExternalAnalysis ? buildAnalysisCacheKey(rawText, mode) : null;
 
     // Проверяем кэш для облачных режимов: одинаковый текст всегда дает тот же % и не тратит кредит повторно
-    if (cloudModes[effectiveMode] || (effectiveMode === 'custom' && state.config.apiKey && state.config.endpoint)) {
-        const cacheKey = buildAnalysisCacheKey(rawText, effectiveMode);
+    if (cacheKey) {
         const cached = readCachedAnalysis(cacheKey);
         if (cached && cached.report) {
             report = JSON.parse(JSON.stringify(cached.report));
@@ -147,8 +154,8 @@ async function runAnalysis(mode = state.config.mode) {
         }
     }
 
-    // Проверяем сессию и предварительный баланс
-    if (cloudModes[effectiveMode]) {
+    // Для Cloud Auto сервер проверяет актуальный баланс перед вызовом модели.
+    if (cloudModes[effectiveMode] && !isAuto) {
         if (sb && !currentUser) {
             try {
                 const { data: { session } } = await sb.auth.getSession();
@@ -177,35 +184,42 @@ async function runAnalysis(mode = state.config.mode) {
             document.getElementById('loading-title').textContent = cloudModes[effectiveMode] ? `Подключение к ${cloud.name}…` : `Запрос к вашему API (${state.config.model})...`;
             bar.style.width = '65%';
 
-            const llmJson = await fetchCloudAnalysis(payloadText, effectiveMode);
+            const { _serverCredits, _billingUserId, ...llmJson } = await fetchCloudAnalysis(payloadText, effectiveMode);
             report = reconcileExternalReport(llmJson, rawText);
             usedCloud = true;
 
-            // Кредиты списываются строго на сервере внутри smooth-service;
-            // здесь только синхронизируем отображение баланса, если сервер не вернул его в метаданных
+            // Баланс изменяет сервер. Клиент обновляет его отображение.
             if (cloudModes[effectiveMode]) {
-                if (typeof llmJson?._serverCredits === 'number') {
-                    if (!currentProfile) currentProfile = { user_id: currentUser.id };
-                    currentProfile.credits = llmJson._serverCredits;
-                    updateCreditsUI();
+                if (typeof _serverCredits === 'number') {
+                    if (currentUser?.id === _billingUserId) {
+                        if (!currentProfile) currentProfile = { user_id: currentUser.id };
+                        currentProfile.credits = _serverCredits;
+                        updateCreditsUI();
+                    }
                 } else {
                     await loadUserProfile();
                 }
             }
 
-            const cacheKey = buildAnalysisCacheKey(rawText, effectiveMode);
-            writeCachedAnalysis(cacheKey, { report, piiMaskedCount });
+            if (buildAnalysisCacheKey(rawText, effectiveMode) === cacheKey
+                && (!isAuto || currentUser?.id === _billingUserId)) {
+                writeCachedAnalysis(cacheKey, { report, piiMaskedCount });
+            }
 
             engineLabel = cloudModes[effectiveMode] ? `${cloud.name} (-${cloud.price} кред.)` : `API: ${state.config.model}`;
         } catch (err) {
             if (state.analysisRun !== run) return;
             console.error('Cloud AI error:', err);
             const reason = err.name === 'AbortError' ? 'таймаут 45 сек' : err.message;
-            if (err.code === 'GROQ_RATE_LIMIT') {
+            if (isAuto) {
+                usedCloud = false;
+                showToast(`${err.name === 'AbortError' ? 'Превышено время ожидания облака' : err.message}. Сработал бесплатный Core v5.`, 'info');
+                piiMaskedCount = 0;
+            } else if (err.code === 'GROQ_RATE_LIMIT') {
                 showToast('Лимит Groq. Выполнен локальный анализ, 3 кредита возвращены.', 'info');
             } else showToast(`Облачный API недоступен (${reason}). Сработал NeoScanAI Core.`, 'warning');
             report = analyzeLocally(rawText);
-            engineLabel = 'NeoScanAI Core (Авто-фолбэк)';
+            engineLabel = isAuto ? 'Core v5 (резерв Cloud Auto)' : 'NeoScanAI Core (Авто-фолбэк)';
         }
     } else {
         document.getElementById('loading-title').textContent = 'Стилометрический анализ NeoScanAI Core...';
@@ -220,6 +234,7 @@ async function runAnalysis(mode = state.config.mode) {
 
 function finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount) {
     if (state.analysisRun !== run) return;
+    run.finished = true;
     state.lastAnalyzedText = run.text;
     state.lastReport = report;
     const libItem = state.library.find(x => x.id === run.docId);
@@ -243,9 +258,10 @@ async function fetchCloudAnalysis(textToSend, mode) {
         if (cloud) {
             if (!sb) throw new Error('Supabase не подключен');
             const { data: { session } } = await sb.auth.getSession();
-            if (!session?.access_token) throw new Error('Войдите в аккаунт для Cloud Auto');
+            if (!session?.access_token) throw new Error(`Для ${cloud.name} войдите в аккаунт`);
 
-            const resp = await fetch(SMOOTH_SERVICE_URL, {
+            const isAuto = mode === 'cloud_auto';
+            const resp = await fetch(isAuto ? CLOUD_AUTO_URL : SMOOTH_SERVICE_URL, {
                 method: 'POST',
                 signal: controller.signal,
                 headers: {
@@ -253,11 +269,17 @@ async function fetchCloudAnalysis(textToSend, mode) {
                     'apikey': SUPABASE_PUBLISHABLE_KEY,
                     'Authorization': `Bearer ${session.access_token}`
                 },
-                body: JSON.stringify({
-                    provider: cloud.provider,
-                    text: textToSend.slice(0, 6000)
-                })
+                body: JSON.stringify({ ...(isAuto ? {} : { provider: cloud.provider }), text: textToSend.slice(0, isAuto ? 3500 : 6000) })
             });
+
+            if (isAuto) {
+                const data = await resp.json().catch(() => null);
+                if (!resp.ok || !Number.isFinite(data?.aiProbability) || typeof data.verdictSummary !== 'string') {
+                    throw new Error(data?.error || 'Облачный анализ недоступен');
+                }
+                const { _neoscan, ...report } = data;
+                return { ...report, _serverCredits: _neoscan?.credits, _billingUserId: session.user.id };
+            }
 
             if (!resp.ok) {
                 const errBody = await resp.text().catch(() => '');
@@ -287,13 +309,19 @@ async function fetchCloudAnalysis(textToSend, mode) {
                 if (parsedResp?.choices?.[0]?.message?.content) {
                     content = parsedResp.choices[0].message.content;
                 } else if (typeof parsedResp?.aiProbability === 'number') {
-                    if (serverCredits !== null) parsedResp._serverCredits = serverCredits;
+                    if (serverCredits !== null) {
+                        parsedResp._serverCredits = serverCredits;
+                        parsedResp._billingUserId = session.user.id;
+                    }
                     return parsedResp;
                 }
             } catch (_) {}
 
             const extracted = extractValidJsonObject(content);
-            if (serverCredits !== null) extracted._serverCredits = serverCredits;
+            if (serverCredits !== null) {
+                extracted._serverCredits = serverCredits;
+                extracted._billingUserId = session.user.id;
+            }
             return extracted;
         }
 
