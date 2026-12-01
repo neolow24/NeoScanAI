@@ -1,7 +1,7 @@
 const cloudModes = Object.freeze({
-    cloud_free: { provider: 'gemini', name: 'Gemini', price: 5 },
-    cloud_groq: { provider: 'groq', name: 'Groq', price: 3 },
-    cloud_auto: { provider: 'groq', name: 'Cloud Auto', price: 1 }
+    cloud_free: { provider: 'gemini', name: 'NeoScan High', price: 5 },
+    cloud_groq: { provider: 'groq', name: 'NeoScan Medium', price: 3 },
+    cloud_auto: { provider: 'groq', name: 'NeoScan Plus', price: 1 }
 });
 
 function rotateDefenseQuestions() {
@@ -132,7 +132,7 @@ async function runAnalysis(mode = state.config.mode) {
     results.classList.add('hidden');
     bar.style.width = '30%';
 
-    let report = null, engineLabel = 'NeoScanAI Core (Офлайн)', usedCloud = false, piiMaskedCount = 0;
+    let report = null, engineLabel = 'NeoScan Lite (офлайн)', usedCloud = false, piiMaskedCount = 0;
     let effectiveMode = mode;
     const cloud = cloudModes[mode];
     const isAuto = mode === 'cloud_auto';
@@ -163,14 +163,14 @@ async function runAnalysis(mode = state.config.mode) {
             } catch (_) {}
         }
         if (!sb || !currentUser) {
-            showToast(`Для ${cloud.name} войдите в аккаунт. Используем бесплатный Core v5.`, 'warning');
+            showToast(`Для ${cloud.name} войдите в аккаунт. Используем бесплатный NeoScan Lite.`, 'warning');
             effectiveMode = 'local';
         } else {
             if (!currentProfile || typeof currentProfile.credits !== 'number') {
                 await loadUserProfile();
             }
             if (currentProfile && typeof currentProfile.credits === 'number' && currentProfile.credits < cloud.price) {
-                showToast(`Для ${cloud.name} нужно ${cloud.price} кредитов. Используем бесплатный Core v5.`, 'warning');
+                showToast(`Для ${cloud.name} нужно ${cloud.price} кредитов. Используем бесплатный NeoScan Lite.`, 'warning');
                 effectiveMode = 'local';
             }
         }
@@ -213,16 +213,16 @@ async function runAnalysis(mode = state.config.mode) {
             const reason = err.name === 'AbortError' ? 'таймаут 45 сек' : err.message;
             if (isAuto) {
                 usedCloud = false;
-                showToast(`${err.name === 'AbortError' ? 'Превышено время ожидания облака' : err.message}. Сработал бесплатный Core v5.`, 'info');
+                showToast(`${err.name === 'AbortError' ? 'Превышено время ожидания облака' : err.message}. Сработал бесплатный NeoScan Lite.`, 'info');
                 piiMaskedCount = 0;
             } else if (err.code === 'GROQ_RATE_LIMIT') {
-                showToast('Лимит Groq. Выполнен локальный анализ, 3 кредита возвращены.', 'info');
-            } else showToast(`Облачный API недоступен (${reason}). Сработал NeoScanAI Core.`, 'warning');
+                showToast('Достигнут лимит NeoScan Medium. Сработал NeoScan Lite, 3 кредита возвращены.', 'info');
+            } else showToast(`Облачный API недоступен (${reason}). Сработал NeoScan Lite.`, 'warning');
             report = analyzeLocally(rawText);
-            engineLabel = isAuto ? 'Core v5 (резерв Cloud Auto)' : 'NeoScanAI Core (Авто-фолбэк)';
+            engineLabel = isAuto ? 'NeoScan Lite (резерв NeoScan Plus)' : 'NeoScan Lite (резерв)';
         }
     } else {
-        document.getElementById('loading-title').textContent = 'Стилометрический анализ NeoScanAI Core...';
+        document.getElementById('loading-title').textContent = 'Стилометрический анализ NeoScan Lite...';
         await new Promise(r => setTimeout(r, 220));
         if (state.analysisRun !== run) return;
         bar.style.width = '90%';
@@ -275,7 +275,7 @@ async function fetchCloudAnalysis(textToSend, mode) {
             if (isAuto) {
                 const data = await resp.json().catch(() => null);
                 if (!resp.ok || !Number.isFinite(data?.aiProbability) || typeof data.verdictSummary !== 'string') {
-                    throw new Error(data?.error || 'Облачный анализ недоступен');
+                    throw new Error((typeof data?.error === 'string' && data.error.replaceAll('Cloud Auto', cloud.name)) || 'Облачный анализ недоступен');
                 }
                 const { _neoscan, ...report } = data;
                 return { ...report, _serverCredits: _neoscan?.credits, _billingUserId: session.user.id };
