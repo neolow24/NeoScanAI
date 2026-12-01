@@ -1,7 +1,6 @@
 const SUPABASE_URL = 'https://leouhpxxwuwmogydisui.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_kTkZNDxn93FdP0S9uuGSLg_S66P0Ls3';
 const SMOOTH_SERVICE_URL = new URL('/functions/v1/rapid-task', SUPABASE_URL).href;
-const CLOUD_AUTO_URL = new URL('/functions/v1/cloud-auto', SUPABASE_URL).href;
 // Фиксируем параметры ссылки сброса пароля ДО инициализации Supabase (пока клиент не очистил hash)
 const _INITIAL_AUTH_HASH = window.location.hash || '';
 const _INITIAL_AUTH_SEARCH = window.location.search || '';

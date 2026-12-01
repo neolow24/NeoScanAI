@@ -96,7 +96,7 @@ function buildAnalysisCacheKey(rawText, mode) {
     const normText = String(rawText || '').replace(/\r\n/g, '\n').trim();
     const modelTag = mode === 'custom'
         ? JSON.stringify([state.config.endpoint, state.config.model])
-        : 'smooth-service-v63';
+        : 'rapid-task-v2';
     const uid = (typeof currentUser !== 'undefined' && currentUser?.id) ? currentUser.id : 'guest';
     return `${uid}|${mode}|${modelTag}|${hashStringStable(normText)}|${normText.length}`;
 }
@@ -210,14 +210,12 @@ async function runAnalysis(mode = state.config.mode) {
         } catch (err) {
             if (state.analysisRun !== run) return;
             console.error('Cloud AI error:', err);
-            const reason = err.name === 'AbortError' ? 'таймаут 45 сек' : err.message;
-            if (isAuto) {
-                usedCloud = false;
-                showToast(`${err.name === 'AbortError' ? 'Превышено время ожидания облака' : err.message}. Сработал бесплатный NeoScan Lite.`, 'info');
-                piiMaskedCount = 0;
-            } else if (err.code === 'GROQ_RATE_LIMIT') {
-                showToast('Достигнут лимит NeoScan Medium. Сработал NeoScan Lite, 3 кредита возвращены.', 'info');
-            } else showToast(`Облачный API недоступен (${reason}). Сработал NeoScan Lite.`, 'warning');
+            const reason = err.name === 'AbortError' ? 'Превышено время ожидания облака' : err.message;
+            const modeName = cloud?.name || 'Свой API';
+            const refund = err.code === 'GROQ_RATE_LIMIT' ? ' Кредиты возвращены.' : '';
+            showToast(`${modeName}: ${reason}. Сработал NeoScan Lite.${refund}`, 'warning');
+            usedCloud = false;
+            piiMaskedCount = 0;
             report = analyzeLocally(rawText);
             engineLabel = isAuto ? 'NeoScan Lite (резерв NeoScan Plus)' : 'NeoScan Lite (резерв)';
         }
@@ -261,7 +259,7 @@ async function fetchCloudAnalysis(textToSend, mode) {
             if (!session?.access_token) throw new Error(`Для ${cloud.name} войдите в аккаунт`);
 
             const isAuto = mode === 'cloud_auto';
-            const resp = await fetch(isAuto ? CLOUD_AUTO_URL : SMOOTH_SERVICE_URL, {
+            const resp = await fetch(SMOOTH_SERVICE_URL, {
                 method: 'POST',
                 signal: controller.signal,
                 headers: {
@@ -269,33 +267,18 @@ async function fetchCloudAnalysis(textToSend, mode) {
                     'apikey': SUPABASE_PUBLISHABLE_KEY,
                     'Authorization': `Bearer ${session.access_token}`
                 },
-                body: JSON.stringify({ ...(isAuto ? {} : { provider: cloud.provider }), text: textToSend.slice(0, isAuto ? 3500 : 6000) })
+                body: JSON.stringify({ ...(isAuto ? { action: 'cloud_auto' } : { provider: cloud.provider }), text: textToSend.slice(0, isAuto ? 3500 : 6000) })
+            }).catch(error => {
+                if (error.name !== 'TypeError') throw error;
+                throw new Error('Браузер не получил ответ от Supabase', { cause: error });
             });
 
-            if (isAuto) {
-                const data = await resp.json().catch(() => null);
-                if (!resp.ok || !Number.isFinite(data?.aiProbability) || typeof data.verdictSummary !== 'string') {
-                    throw new Error((typeof data?.error === 'string' && data.error.replaceAll('Cloud Auto', cloud.name)) || 'Облачный анализ недоступен');
-                }
-                const { _neoscan, ...report } = data;
-                return { ...report, _serverCredits: _neoscan?.credits, _billingUserId: session.user.id };
-            }
-
             if (!resp.ok) {
-                const errBody = await resp.text().catch(() => '');
-                if (resp.status === 429 && cloud.provider === 'groq') {
-                    try {
-                        const payload = JSON.parse(errBody);
-                        if (payload.code === 'GROQ_RATE_LIMIT') {
-                            const error = new Error(payload.error);
-                            error.code = payload.code;
-                            throw error;
-                        }
-                    } catch (error) {
-                        if (error.code === 'GROQ_RATE_LIMIT') throw error;
-                    }
-                }
-                throw new Error(`HTTP ${resp.status}${errBody ? ': ' + errBody.slice(0, 110) : ''}`);
+                const payload = await resp.json().catch(() => null);
+                const message = typeof payload?.error === 'string' ? payload.error : `HTTP ${resp.status}`;
+                const error = new Error(message);
+                error.code = payload?.code;
+                throw error;
             }
 
             const rawText = await resp.text();
