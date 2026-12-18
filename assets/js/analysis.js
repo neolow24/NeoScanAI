@@ -113,6 +113,8 @@ function writeCachedAnalysis(cacheKey, entry) {
 }
 
 async function runAnalysis(mode = state.config.mode) {
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot)) return;
     const rawText = document.getElementById('source-input').value;
     if (!rawText || rawText.trim().length < 12) return showToast('Введите текст или программный код (минимум 12 символов).', 'warning');
 
@@ -120,7 +122,7 @@ async function runAnalysis(mode = state.config.mode) {
     if (mode === 'cloud_auto' && previousRun?.mode === mode && !previousRun.finished
         && previousRun.text === rawText && previousRun.docId === state.currentDocId) return;
 
-    const run = { text: rawText, docId: state.currentDocId, docName: state.currentDocName, mode, finished: false };
+    const run = { snapshot, text: rawText, docId: state.currentDocId, docName: state.currentDocName, mode, finished: false };
     state.analysisRun = run;
     state.lastReport = null;
     state.segmentFilter = 'all';
@@ -156,18 +158,13 @@ async function runAnalysis(mode = state.config.mode) {
 
     // Для Cloud Auto сервер проверяет актуальный баланс перед вызовом модели.
     if (cloudModes[effectiveMode] && !isAuto) {
-        if (sb && !currentUser) {
-            try {
-                const { data: { session } } = await sb.auth.getSession();
-                currentUser = session?.user || null;
-            } catch (_) {}
-        }
         if (!sb || !currentUser) {
             showToast(`Для ${cloud.name} войдите в аккаунт. Используем бесплатный NeoScan Lite.`, 'warning');
             effectiveMode = 'local';
         } else {
             if (!currentProfile || typeof currentProfile.credits !== 'number') {
                 await loadUserProfile();
+                if (!isSessionCurrent(snapshot)) return;
             }
             if (currentProfile && typeof currentProfile.credits === 'number' && currentProfile.credits < cloud.price) {
                 showToast(`Для ${cloud.name} нужно ${cloud.price} кредитов. Используем бесплатный NeoScan Lite.`, 'warning');
@@ -177,14 +174,15 @@ async function runAnalysis(mode = state.config.mode) {
     }
 
     if (cloudModes[effectiveMode] || (effectiveMode === 'custom' && state.config.apiKey && state.config.endpoint)) {
-        if (state.analysisRun !== run) return;
+        if (state.analysisRun !== run || !isSessionCurrent(run.snapshot)) return;
         try {
             let payloadText = rawText;
             if (state.config.maskPii) { const res = maskSensitiveData(rawText); payloadText = res.text; piiMaskedCount = res.maskedCount; }
             document.getElementById('loading-title').textContent = cloudModes[effectiveMode] ? `Подключение к ${cloud.name}…` : `Запрос к вашему API (${state.config.model})...`;
             bar.style.width = '65%';
 
-            const { _serverCredits, _billingUserId, ...llmJson } = await fetchCloudAnalysis(payloadText, effectiveMode);
+            const { _serverCredits, _billingUserId, ...llmJson } = await fetchCloudAnalysis(payloadText, effectiveMode, snapshot);
+            if (!isSessionCurrent(snapshot)) return;
             report = reconcileExternalReport(llmJson, rawText);
             usedCloud = true;
 
@@ -198,6 +196,7 @@ async function runAnalysis(mode = state.config.mode) {
                     }
                 } else {
                     await loadUserProfile();
+                    if (!isSessionCurrent(snapshot)) return;
                 }
             }
 
@@ -208,7 +207,7 @@ async function runAnalysis(mode = state.config.mode) {
 
             engineLabel = cloudModes[effectiveMode] ? `${cloud.name} (-${cloud.price} кред.)` : `API: ${state.config.model}`;
         } catch (err) {
-            if (state.analysisRun !== run) return;
+            if (state.analysisRun !== run || !isSessionCurrent(run.snapshot)) return;
             console.error('Cloud AI error:', err);
             const reason = err.name === 'AbortError' ? 'Превышено время ожидания облака' : err.message;
             const modeName = cloud?.name || 'Свой API';
@@ -222,7 +221,7 @@ async function runAnalysis(mode = state.config.mode) {
     } else {
         document.getElementById('loading-title').textContent = 'Стилометрический анализ NeoScan Lite...';
         await new Promise(r => setTimeout(r, 220));
-        if (state.analysisRun !== run) return;
+        if (state.analysisRun !== run || !isSessionCurrent(run.snapshot)) return;
         bar.style.width = '90%';
         report = analyzeLocally(rawText);
     }
@@ -231,7 +230,7 @@ async function runAnalysis(mode = state.config.mode) {
 }
 
 function finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount) {
-    if (state.analysisRun !== run) return;
+    if (state.analysisRun !== run || !isSessionCurrent(run.snapshot)) return;
     run.finished = true;
     state.lastAnalyzedText = run.text;
     state.lastReport = report;
@@ -247,7 +246,8 @@ function finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount) {
     renderResults(report, engineLabel, usedCloud, piiMaskedCount);
 }
 
-async function fetchCloudAnalysis(textToSend, mode) {
+async function fetchCloudAnalysis(textToSend, mode, snapshot = captureSession()) {
+    if (!isSessionCurrent(snapshot)) throw new Error("Сессия изменилась");
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 45000);
 
@@ -256,6 +256,7 @@ async function fetchCloudAnalysis(textToSend, mode) {
         if (cloud) {
             if (!sb) throw new Error('Supabase не подключен');
             const { data: { session } } = await sb.auth.getSession();
+            if (!isSessionCurrent(snapshot) || session?.user?.id !== snapshot.uid) throw new Error("Сессия изменилась");
             if (!session?.access_token) throw new Error(`Для ${cloud.name} войдите в аккаунт`);
 
             const isAuto = mode === 'cloud_auto';

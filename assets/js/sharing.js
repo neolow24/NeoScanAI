@@ -116,8 +116,10 @@ function importLibraryJson(e) {
         showToast('Войдите в аккаунт для импорта в личную Медиатеку', 'warning');
         return;
     }
+    const snapshot = captureSession();
     const reader = new FileReader();
     reader.onload = ev => {
+        if (!isSessionCurrent(snapshot)) return;
         try {
             const data = JSON.parse(ev.target.result);
             if (Array.isArray(data)) {

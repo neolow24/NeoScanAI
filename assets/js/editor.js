@@ -288,7 +288,10 @@ function handleFilesSelected(e) {
 }
 
 async function processFiles(fileList) {
+    const snapshot = captureSession();
+    let imported = 0;
     for (const file of Array.from(fileList)) {
+        if (!isSessionCurrent(snapshot)) return;
         const ext = (file.name.split('.').pop() || 'txt').toLowerCase();
         if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
             switchInputTab('ocr');
@@ -307,9 +310,12 @@ async function processFiles(fileList) {
                 text = await file.text();
             }
         } catch (err) {
+            if (!isSessionCurrent(snapshot)) return;
             showToast(`Ошибка чтения ${file.name}: ${err.message}`, 'warning');
             continue;
         }
+        if (!isSessionCurrent(snapshot)) return;
+        imported++;
         const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
         const newItem = {
             id: 'file_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
@@ -326,12 +332,13 @@ async function processFiles(fileList) {
         document.getElementById('source-input').value = text;
         document.getElementById('current-doc-name').textContent = newItem.name;
     }
+    if (!isSessionCurrent(snapshot) || !imported) return;
     if (sb && currentUser) persistLibrary();
     renderLibrary();
     switchInputTab('editor');
     handleEditorInput();
     runAnalysis();
-    showToast(`Файл «${state.currentDocName}» загружен и проанализирован`, 'success');
+    showToast(`Файл «${state.currentDocName}» загружен; анализ запущен`, 'success');
 }
 
 async function extractPdfText(file) {

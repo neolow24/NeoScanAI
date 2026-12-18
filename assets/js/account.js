@@ -1,5 +1,70 @@
 let currentUser = null;
 let currentProfile = null;
+let sessionEpoch = 0;
+let logoutPending = false;
+
+function captureSession() {
+    return { epoch: sessionEpoch, uid: currentUser?.id ?? null };
+}
+
+function isSessionCurrent(snapshot) {
+    return !logoutPending && snapshot.epoch === sessionEpoch && snapshot.uid === (currentUser?.id ?? null);
+}
+
+// Invalidate pending work before clearing private UI; never transfer a document between users.
+function resetPrivateSession({ clearEditorContent = true } = {}) {
+    sessionEpoch++;
+    currentProfile = null;
+    memoryAnalysisCache.clear();
+    state.analysisRun = null;
+    state.lastReport = null;
+    state.lastAnalyzedText = '';
+    state.library = [];
+    state.currentDocId = null;
+    state.config.apiKey = '';
+    if (clearEditorContent) {
+        state.currentDocName = 'Ввод из редактора';
+        const source = document.getElementById('source-input');
+        if (source) source.value = '';
+        const name = document.getElementById('current-doc-name');
+        if (name) name.textContent = state.currentDocName;
+        handleEditorInput();
+    }
+    for (const id of ['cfg-apikey', 'cab-new-pass', 'share-url-input', 'admin-search-input', 'room-create-title', 'room-create-task']) {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    }
+    for (const id of ['teacher-rooms-list','teacher-submissions-tbody','teacher-submissions-count','teacher-submissions-title','admin-users-tbody','admin-users-count','owner-promo-list','owner-promo-result','submission-dialog-work','submission-dialog-answers','submission-dialog-title','highlighted-segments-container','author-defense-container','reverse-qa-container','verdict-description','lexical-tags-container','forensics-3part-container','formatting-summary-box','formatting-metrics-list','xai-factors-container','cab-name','cab-meta','cab-avatar','result-meta-line','qrcode-box','score-number','verdict-pill']) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = '';
+    }
+    for (const id of ['results-section','loading-panel','teacher-submissions-panel','cab-teacher-section','cab-admin-section','owner-credit-promos','ocr-progress-card']) {
+        document.getElementById(id)?.classList.add('hidden');
+    }
+    const thumb = document.getElementById('ocr-thumb');
+    if (thumb?.dataset.prevObjectUrl) {
+        URL.revokeObjectURL(thumb.dataset.prevObjectUrl);
+        delete thumb.dataset.prevObjectUrl;
+    }
+    if (thumb) thumb.removeAttribute('src');
+    const dialog = document.getElementById('submission-dialog');
+    if (dialog?.open) dialog.close();
+    if (typeof adminUsersCache !== 'undefined') adminUsersCache = [];
+    if (typeof classroomState !== 'undefined') {
+        classroomState.teacherRooms = [];
+        classroomState.activeRoomId = null;
+        classroomState.activeRoomMeta = null;
+        classroomState.activeSubmissions = [];
+        clearRoomTaskPhoto();
+        if (clearEditorContent) resetStudentSessionUI();
+    }
+    closeCabinetModal();
+    closeShareModal();
+    closeSettingsModal();
+    renderLibrary();
+    updateCreditsUI();
+    updateAuthHeaderUI();
+}
 let isPasswordRecoveryFlow = _IS_RECOVERY_URL;
 
 function openPasswordRecoveryModal() {
@@ -41,49 +106,39 @@ async function initAuth() {
 
     // Подписываемся на события авторизации ДО getSession(), чтобы точно поймать PASSWORD_RECOVERY
     sb.auth.onAuthStateChange((event, session) => {
-        const prevUserId = currentUser?.id || null;
+        const prevUserId = currentUser?.id ?? null;
+        const nextUserId = session?.user?.id ?? null;
+        // During signOut, do not allow a token refresh to resurrect private UI.
+        if (logoutPending && nextUserId) return;
         currentUser = session?.user || null;
-        const nextUserId = currentUser?.id || null;
+        if (prevUserId !== nextUserId) {
+            resetPrivateSession({ clearEditorContent: Boolean(prevUserId) });
+        }
         updateAuthHeaderUI();
+        updateCreditsUI();
 
         if (event === 'PASSWORD_RECOVERY') {
             isPasswordRecoveryFlow = true;
             openPasswordRecoveryModal();
         }
 
-        // Сразу очищаем чужую/предыдущую медиатеку при смене или выходе из аккаунта
-        if (prevUserId !== nextUserId) {
-            if (prevUserId && typeof classroomState !== 'undefined') resetStudentSessionUI();
-            currentProfile = null;
-            memoryAnalysisCache.clear();
-            updateCreditsUI();
-            state.library = [];
-            state.currentDocId = null;
-            renderLibrary();
-        }
-
         if (currentUser) {
+            const snapshot = captureSession();
             setTimeout(() => {
-                if (currentUser?.id === nextUserId) void Promise.all([loadUserProfile(), syncLibraryFromCloud()]);
+                if (isSessionCurrent(snapshot)) void Promise.all([loadUserProfile(), syncLibraryFromCloud()]);
             }, 0);
-        } else {
-            currentProfile = null;
-            state.library = [];
-            state.currentDocId = null;
-            if (typeof classroomState !== 'undefined') {
-                classroomState.teacherRooms = [];
-                classroomState.activeRoomId = null;
-                classroomState.activeRoomMeta = null;
-                classroomState.activeSubmissions = [];
-            }
-            document.getElementById('teacher-submissions-panel')?.classList.add('hidden');
-            renderLibrary();
-            updateCreditsUI();
         }
     });
 
+    const initial = captureSession();
     const { data: { session } } = await sb.auth.getSession();
-    currentUser = session?.user || null;
+    if (!isSessionCurrent(initial)) return;
+    const next = session?.user || null;
+    if ((currentUser?.id ?? null) !== (next?.id ?? null)) {
+        const hadUser = Boolean(currentUser);
+        currentUser = next;
+        resetPrivateSession({ clearEditorContent: hadUser });
+    }
     updateAuthHeaderUI();
     if (currentUser) {
         await Promise.all([loadUserProfile(), syncLibraryFromCloud()]);
@@ -100,11 +155,12 @@ async function initAuth() {
 window.addEventListener('DOMContentLoaded', initAuth);
 
 async function loadUserProfile() {
-    if (!sb || !currentUser) return null;
+    if (!sb || !currentUser || logoutPending) return null;
 
+    const snapshot = captureSession();
     const userId = currentUser.id;
     const { data, error } = await sb.from('user_profiles').select('*').eq('user_id', userId).maybeSingle();
-    if (currentUser?.id !== userId) return null;
+    if (!isSessionCurrent(snapshot)) return null;
     if (error) console.warn('Profile load error:', error.message);
     currentProfile = data ?? null;
     updateCreditsUI();
@@ -161,9 +217,10 @@ async function openAccountEntry() {
         return;
     }
 
+    const snapshot = captureSession();
     const userId = currentUser.id;
     await loadUserProfile();
-    if (currentUser?.id !== userId) return;
+    if (!isSessionCurrent(snapshot)) return;
 
     const name = currentProfile?.full_name || currentUser.user_metadata?.full_name || 'Пользователь';
     const role = currentProfile?.role || 'Пользователь';
@@ -187,7 +244,7 @@ async function openAccountEntry() {
     lucide.createIcons();
 
     if (isTeacher) await loadTeacherRooms();
-    if (isAdmin && currentUser?.id === userId) await loadAdminUsers();
+    if (isAdmin && isSessionCurrent(snapshot)) await loadAdminUsers();
 }
 
 function closeAuthModal() { document.getElementById('auth-modal').classList.add('hidden'); }
@@ -306,25 +363,19 @@ async function handleChangePassword(e) {
 }
 
 async function handleLogout() {
-    await sb.auth.signOut();
-    state.config.apiKey = '';
-    document.getElementById('cfg-apikey').value = '';
-    memoryAnalysisCache.clear();
+    if (logoutPending) return;
+    logoutPending = true;
     currentUser = null;
-    currentProfile = null;
-    state.library = [];
-    state.currentDocId = null;
-    if (typeof classroomState !== 'undefined') {
-        classroomState.teacherRooms = [];
-        classroomState.activeRoomId = null;
-        classroomState.activeRoomMeta = null;
-        classroomState.activeSubmissions = [];
+    resetPrivateSession();
+    try {
+        const { error } = await sb.auth.signOut();
+        if (error) throw error;
+        showToast('Вы вышли из аккаунта', 'info');
+    } catch (error) {
+        showToast('Локальные данные очищены. Серверный выход не подтвержден; повторите выход или перезагрузите страницу.', 'warning');
+    } finally {
+        logoutPending = false;
     }
-    document.getElementById('teacher-submissions-panel')?.classList.add('hidden');
-    renderLibrary();
-    updateCreditsUI();
-    closeCabinetModal();
-    showToast('Вы вышли из аккаунта', 'info');
 }
 
 async function syncLibraryFromCloud() {
@@ -333,6 +384,7 @@ async function syncLibraryFromCloud() {
         renderLibrary();
         return;
     }
+    const snapshot = captureSession();
     const uid = currentUser.id;
     const { data, error } = await sb
         .from('user_documents')
@@ -342,7 +394,7 @@ async function syncLibraryFromCloud() {
         .limit(25);
 
     // Защита от гонки запросов при быстрой смене аккаунта
-    if (!currentUser || currentUser.id !== uid) return;
+    if (!isSessionCurrent(snapshot)) return;
 
     if (error) {
         console.warn('Cloud library load error:', error.message);
@@ -359,7 +411,7 @@ async function syncLibraryFromCloud() {
 
 persistLibrary = function() {
     // Строго облачное сохранение в аккаунт текущего пользователя (без localStorage)
-    if (!sb || !currentUser || !state.library.length) return;
+    if (!sb || !currentUser || logoutPending || !state.library.length) return;
     const rows = state.library.slice(0, 25).map(item => ({
         id: item.id, user_id: currentUser.id, name: item.name, ext: item.ext,
         size: item.size || '', time: item.time || '',
