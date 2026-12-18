@@ -61,6 +61,8 @@ function persistLibrary() {
 }
 
 async function clearAccountLibrary() {
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot)) return;
     if (!sb || !currentUser) {
         showToast('Войдите в аккаунт для управления своей Медиатекой', 'warning');
         return;
@@ -71,7 +73,8 @@ async function clearAccountLibrary() {
     const { error } = await sb
         .from('user_documents')
         .delete()
-        .eq('user_id', currentUser.id);
+        .eq('user_id', snapshot.uid);
+    if (!isSessionCurrent(snapshot)) return;
 
     if (error) {
         showToast(`Ошибка очистки Медиатеки: ${error.message}`, 'warning');

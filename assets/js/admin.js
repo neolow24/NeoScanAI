@@ -1,8 +1,12 @@
 // =========================================================================
 let adminUsersCache = [];
+let adminLoadGeneration = 0;
 
 async function loadAdminUsers() {
-    if (!sb || !currentProfile?.is_admin) return;
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot) || !snapshot.uid || !sb || !currentProfile?.is_admin) return;
+    const generation = ++adminLoadGeneration;
+    const active = () => isSessionCurrent(snapshot) && generation === adminLoadGeneration && currentProfile?.is_admin;
     const tbody = document.getElementById('admin-users-tbody');
     if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-slate-400">Загрузка списка...</td></tr>`;
 
@@ -11,17 +15,19 @@ async function loadAdminUsers() {
         const pageSize = 100;
         for (let offset = 0; ; offset += pageSize) {
             const { data, error } = await sb.rpc('admin_get_users').range(offset, offset + pageSize - 1);
+            if (!active()) return;
             if (error) throw error;
             if (!Array.isArray(data)) throw new Error('Сервер вернул неверный формат списка');
             users.push(...data);
             if (data.length < pageSize) break;
         }
-        if (!currentProfile?.is_admin) return;
+        if (!active()) return;
         adminUsersCache = users;
         renderAdminUsersTable();
         const countEl = document.getElementById('admin-users-count');
         if (countEl) countEl.textContent = `${users.length} польз.`;
     } catch (error) {
+        if (!active()) return;
         if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-rose-600">${escapeHtml(error.message)}</td></tr>`;
     }
 }
@@ -104,7 +110,8 @@ function renderAdminUsersTable() {
 }
 
 async function adminModifyUser(targetUserId, delta, newRole, newIsAdmin = null) {
-    if (!sb || !currentProfile?.is_admin) return;
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot) || !snapshot.uid || !sb || !currentProfile?.is_admin) return;
     const { data, error } = await sb.rpc('admin_update_user', {
         target_user_id: targetUserId,
         credits_delta: delta,
@@ -112,6 +119,7 @@ async function adminModifyUser(targetUserId, delta, newRole, newIsAdmin = null) 
         new_is_admin: newIsAdmin
     });
 
+    if (!isSessionCurrent(snapshot) || !currentProfile?.is_admin) return;
     if (error || !data?.success) {
         return showToast(data?.error || error?.message || 'Ошибка обновления', 'warning');
     }
@@ -146,12 +154,16 @@ async function adminDeleteAccount(targetUserId, email) {
 }
 
 async function runAdminAccountAction(action, userId, successMessage) {
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot) || !snapshot.uid || !sb || !currentProfile?.is_admin) return;
     try {
         const { data, error } = await sb.rpc(action, { p_user: userId });
+        if (!isSessionCurrent(snapshot)) return;
         if (error || !data) throw new Error(error?.message || 'Аккаунт защищён или не найден');
         showToast(successMessage, 'success');
         await loadAdminUsers();
     } catch (error) {
+        if (!isSessionCurrent(snapshot)) return;
         showToast(error.message, 'warning');
     }
 }

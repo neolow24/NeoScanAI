@@ -1,6 +1,10 @@
 // =========================================================================
 const ASSIGNMENT_IMAGES_BUCKET = 'assignment-images';
 const MAX_TASK_IMAGE_BYTES = 2 * 1024 * 1024; // 2 МБ
+let taskPhotoGeneration = 0;
+let roomListGeneration = 0;
+let submissionsGeneration = 0;
+let studentGeneration = 0;
 
 const classroomState = {
     teacherRooms: [],
@@ -50,15 +54,20 @@ function closeTaskImageLightbox() {
 
 async function taskImageUrl(path) {
     if (!path) return '';
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot) || !snapshot.uid) return '';
     const { data, error } = await sb.storage.from(ASSIGNMENT_IMAGES_BUCKET).createSignedUrl(path, 300);
+    if (!isSessionCurrent(snapshot)) return '';
     if (error) showToast('Фото задания временно недоступно', 'warning');
     return data?.signedUrl || '';
 }
 
 async function openTeacherRoomPhoto(e, idx) {
     e.stopPropagation();
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot)) return;
     const url = await taskImageUrl(classroomState.teacherRooms[idx]?.task_image_path);
-    if (url) openTaskImageLightbox(url);
+    if (isSessionCurrent(snapshot) && url) openTaskImageLightbox(url);
 }
 
 function compressImageToBlob(file, maxSide = 1280, quality = 0.80) {
@@ -106,14 +115,20 @@ function compressImageToBlob(file, maxSide = 1280, quality = 0.80) {
 }
 
 async function attachRoomTaskPhotoFile(file) {
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot) || !snapshot.uid) return;
+    const generation = ++taskPhotoGeneration;
+    const active = () => isSessionCurrent(snapshot) && generation === taskPhotoGeneration;
     if (!file) return;
     if (!file.type || !file.type.startsWith('image/')) {
         return showToast('Выберите изображение (PNG, JPG, WEBP)', 'warning');
     }
     try {
         let blob = await compressImageToBlob(file, 1280, 0.80);
+        if (!active()) return;
         if (blob.size > MAX_TASK_IMAGE_BYTES) {
             blob = await compressImageToBlob(file, 1024, 0.62);
+            if (!active()) return;
         }
         if (blob.size > MAX_TASK_IMAGE_BYTES) {
             return showToast('Изображение превышает лимит 2 МБ даже после сжатия', 'warning');
@@ -137,6 +152,7 @@ async function attachRoomTaskPhotoFile(file) {
         lucide.createIcons();
         showToast('Фото задания подготовлено к загрузке в Storage', 'success');
     } catch (err) {
+        if (!active()) return;
         showToast(`Не удалось обработать фото: ${err.message}`, 'warning');
     }
 }
@@ -148,6 +164,7 @@ function handleRoomTaskPhotoChange(e) {
 }
 
 function clearRoomTaskPhoto() {
+    taskPhotoGeneration++;
     if (classroomState.draftTaskPreviewUrl) {
         URL.revokeObjectURL(classroomState.draftTaskPreviewUrl);
     }
@@ -161,12 +178,12 @@ function clearRoomTaskPhoto() {
     if (wrap) wrap.classList.add('hidden');
 }
 
-async function uploadRoomTaskPhotoToStorage(blob) {
-    if (!sb || !currentUser || !blob) return { path: null };
+async function uploadRoomTaskPhotoToStorage(blob, snapshot = captureSession()) {
+    if (!sb || !isSessionCurrent(snapshot) || !snapshot.uid || !blob) return { path: null };
     const fileId = typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-    const storagePath = `${currentUser.id}/${fileId}.jpg`;
+    const storagePath = `${snapshot.uid}/${fileId}.jpg`;
 
     const { error: uploadErr } = await sb.storage
         .from(ASSIGNMENT_IMAGES_BUCKET)
@@ -185,6 +202,8 @@ async function uploadRoomTaskPhotoToStorage(blob) {
 
 async function createAssignmentRoom(e) {
     e.preventDefault();
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot)) return;
     if (!sb || !currentUser) return showToast('Войдите в аккаунт преподавателя', 'warning');
 
     const titleEl = document.getElementById('room-create-title');
@@ -194,19 +213,22 @@ async function createAssignmentRoom(e) {
     const taskDescription = (taskEl?.value || '').trim();
     const timeLimit = parseInt(document.getElementById('room-create-timer').value, 10) || 3;
     const btn = document.getElementById('room-create-btn');
-    if (!title) return;
+    if (!title || btn.disabled) return;
 
     btn.disabled = true;
     let uploadedPath = null;
     try {
         if (classroomState.draftTaskImageBlob) {
-            const uploaded = await uploadRoomTaskPhotoToStorage(classroomState.draftTaskImageBlob);
+            const uploaded = await uploadRoomTaskPhotoToStorage(classroomState.draftTaskImageBlob, snapshot);
             uploadedPath = uploaded.path;
+            // An already uploaded file may remain orphaned. Never delete it using a different session.
+            // Cleanup must be performed by a verified owner/server-side process.
+            if (!isSessionCurrent(snapshot)) return;
         }
 
         const room_code = generateRoomCode();
         const payload = {
-            teacher_id: currentUser.id,
+            teacher_id: snapshot.uid,
             strict_exam: strictExam,
             title,
             room_code,
@@ -215,11 +237,14 @@ async function createAssignmentRoom(e) {
             task_image_path: uploadedPath
         };
 
+        if (!isSessionCurrent(snapshot)) return;
         const { error } = await sb.from('assignments').insert(payload);
+        if (!isSessionCurrent(snapshot)) return;
         if (error) {
             if (uploadedPath) {
                 await sb.storage.from(ASSIGNMENT_IMAGES_BUCKET).remove([uploadedPath]).catch(() => {});
             }
+            if (!isSessionCurrent(snapshot)) return;
             throw error;
         }
 
@@ -229,14 +254,17 @@ async function createAssignmentRoom(e) {
         showToast(`Комната создана! Код: ${room_code}`, 'success');
         await loadTeacherRooms();
     } catch (err) {
+        if (!isSessionCurrent(snapshot)) return;
         showToast(`Ошибка создания комнаты: ${err.message}`, 'warning');
     } finally {
-        btn.disabled = false;
+        if (isSessionCurrent(snapshot)) btn.disabled = false;
     }
 }
 
 async function loadTeacherRooms() {
-    if (!sb || !currentUser) return;
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot) || !sb || !snapshot.uid) return;
+    const generation = ++roomListGeneration;
     const userId = currentUser.id;
     const listEl = document.getElementById('teacher-rooms-list');
     const { data, error } = await sb
@@ -246,7 +274,7 @@ async function loadTeacherRooms() {
         .is('archived_at', null)
         .order('created_at', { ascending: false });
 
-    if (currentUser?.id !== userId) return;
+    if (!isSessionCurrent(snapshot) || generation !== roomListGeneration) return;
     if (error) {
         listEl.innerHTML = `<div class="text-rose-600 text-[11px]">Ошибка загрузки: ${escapeHtml(error.message)}</div>`;
         return;
@@ -288,8 +316,11 @@ async function loadTeacherRooms() {
 }
 
 async function archiveRoom(id) {
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot) || !snapshot.uid) return;
     if (!confirm('Убрать комнату из истории и закрыть вход? Сданные работы сохранятся в базе.')) return;
     const { data, error } = await sb.rpc('archive_room', { p_room: id });
+    if (!isSessionCurrent(snapshot)) return;
     if (error || !data) return showToast('Не удалось убрать комнату из истории', 'warning');
     if (classroomState.activeRoomId === id) {
         classroomState.activeRoomId = null;
@@ -306,7 +337,10 @@ function submissionStatus(submission) {
 }
 
 async function toggleRoom(id, open) {
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot) || !snapshot.uid) return;
     const { error } = await sb.from('assignments').update({ is_open: open }).eq('id', id);
+    if (!isSessionCurrent(snapshot)) return;
     if (error) return showToast(error.message, 'warning');
     await loadTeacherRooms();
 }
@@ -318,7 +352,9 @@ async function copyRoomLink(code) {
 }
 
 async function loadRoomSubmissions(roomId, title, code) {
-    if (!sb) return;
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot) || !sb || !snapshot.uid) return;
+    const generation = ++submissionsGeneration;
     classroomState.activeRoomId = roomId;
     classroomState.activeRoomMeta = { id: roomId, title, code };
     const panel = document.getElementById('teacher-submissions-panel');
@@ -333,7 +369,7 @@ async function loadRoomSubmissions(roomId, title, code) {
         .eq('assignment_id', roomId)
         .order('created_at', { ascending: false });
 
-    if (classroomState.activeRoomId !== roomId) return;
+    if (!isSessionCurrent(snapshot) || generation !== submissionsGeneration || classroomState.activeRoomId !== roomId) return;
     if (error) {
         tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-rose-600">${escapeHtml(error.message)}</td></tr>`;
         return;
@@ -490,6 +526,8 @@ function exportRoomSubmissionsExcel() {
 }
 
 async function exportAllTeacherRoomsExcel() {
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot)) return;
     if (!sb || !currentUser) return showToast('Войдите в аккаунт преподавателя', 'warning');
     const rooms = classroomState.teacherRooms || [];
     if (!rooms.length) {
@@ -497,6 +535,7 @@ async function exportAllTeacherRoomsExcel() {
     }
 
     const btn = document.getElementById('btn-export-all-excel');
+    if (btn?.disabled) return;
     if (btn) btn.disabled = true;
 
     try {
@@ -509,6 +548,7 @@ async function exportAllTeacherRoomsExcel() {
             .in('assignment_id', roomIds)
             .order('created_at', { ascending: false });
 
+        if (!isSessionCurrent(snapshot)) return;
         if (error) throw error;
         if (!data || !data.length) {
             return showToast('По вашим комнатам еще нет сданных работ', 'warning');
@@ -561,15 +601,20 @@ async function exportAllTeacherRoomsExcel() {
         window.XLSX.writeFile(wb, `${baseFileName}.xlsx`);
         showToast(`Скачан общий Excel-отчет (${rows.length} раб. из ${rooms.length} комн.)`, 'success');
     } catch (err) {
+        if (!isSessionCurrent(snapshot)) return;
         showToast(`Ошибка выгрузки Excel: ${err.message}`, 'warning');
     } finally {
-        if (btn) btn.disabled = false;
+        if (isSessionCurrent(snapshot) && btn) btn.disabled = false;
     }
 }
 
 // --- РЕЖИМ СДАЧИ СТУДЕНТОМ (ЧИСТЫЙ UX-ПОТОК + СЕРВЕРНАЯ ПРОВЕРКА) ---
 function resetStudentSessionUI({ preserveRoomCodeInput = false } = {}) {
+    studentGeneration++;
+    classroomState.submitting = false;
     stopStudentTimer();
+    const checkBtn = document.getElementById('stu-check-room-btn');
+    if (checkBtn) { checkBtn.disabled = false; checkBtn.textContent = 'Проверить код'; }
 
     classroomState.studentRoom = null;
     classroomState.examSessionId = null;
@@ -667,7 +712,10 @@ function enterStudentFocusMode(prefillCode = '') {
     lucide.createIcons();
 
     if (prefillCode) {
-        verifyStudentRoomCode();
+        const generation = studentGeneration;
+        void authReady.then(() => {
+            if (studentGeneration === generation && classroomState.inStudentMode && codeInput?.value === prefillCode.toUpperCase()) void verifyStudentRoomCode();
+        });
     } else if (codeInput) {
         codeInput.focus();
     }
@@ -720,14 +768,14 @@ function closeStudentSubmitModal() {
 
 // Поиск комнаты СТРОГО через безопасную RPC-функцию get_room_by_code (RLS запрещает SELECT * FROM assignments)
 async function verifyStudentRoomCode() {
+    const snapshot = captureSession();
+    if (!isSessionCurrent(snapshot)) return;
     if (!sb) return showToast('Supabase не подключен', 'warning');
 
-    if (!currentUser) {
-        const { data } = await sb.auth.getSession();
-        if (!data.session) {
-            await openAccountEntry();
-            return showToast('Войдите и повторно нажмите «Проверить код»', 'info');
-        }
+    if (!snapshot.uid) {
+        await openAccountEntry();
+        if (isSessionCurrent(snapshot)) showToast('Войдите и повторно нажмите «Проверить код»', 'info');
+        return;
     }
     const codeInput = document.getElementById('stu-room-code');
     const checkBtn = document.getElementById('stu-check-room-btn');
@@ -740,6 +788,8 @@ async function verifyStudentRoomCode() {
 
     if (checkBtn?.disabled || classroomState.examLocked) return;
     resetStudentSessionUI({ preserveRoomCodeInput: true });
+    const generation = studentGeneration;
+    const active = () => isSessionCurrent(snapshot) && studentGeneration === generation;
     if (checkBtn) {
         checkBtn.disabled = true;
         checkBtn.textContent = 'Проверка...';
@@ -747,6 +797,7 @@ async function verifyStudentRoomCode() {
 
     try {
         const { data: rpcRows, error } = await sb.rpc('get_room_by_code', { p_code: code });
+        if (!active()) return;
         const data = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
 
         if (data?.error) return showToast(data.error, 'warning');
@@ -766,9 +817,11 @@ async function verifyStudentRoomCode() {
 
         const taskDesc = (data.task_description || '').trim();
         const taskImgUrl = await taskImageUrl(data.task_image_path);
+        if (!active()) return;
         let accessToken = null;
         if (data.strict_exam) {
             const { data: { session } } = await sb.auth.getSession();
+            if (!active() || session?.user?.id !== snapshot.uid) return;
             if (!session?.access_token) return showToast('Войдите заново для начала экзамена', 'warning');
             accessToken = session.access_token;
         }
@@ -803,8 +856,10 @@ async function verifyStudentRoomCode() {
 
         lucide.createIcons();
         if (data.strict_exam && document.hidden) void reportExamLeave();
+    } catch (error) {
+        if (active()) showToast('Не удалось проверить комнату', 'warning');
     } finally {
-        if (checkBtn) {
+        if (active() && checkBtn) {
             checkBtn.disabled = false;
             checkBtn.textContent = 'Проверить код';
         }
@@ -813,6 +868,10 @@ async function verifyStudentRoomCode() {
 
 // База начинает или восстанавливает попытку с тем же дедлайном.
 async function startStudentDefense() {
+    const snapshot = captureSession();
+    const generation = studentGeneration;
+    const active = () => isSessionCurrent(snapshot) && generation === studentGeneration;
+    if (!active() || !snapshot.uid) return;
     if (classroomState.examFinished) return;
     if (!classroomState.studentRoom) {
         return showToast('Сначала введите и проверьте код комнаты', 'warning');
@@ -838,6 +897,7 @@ async function startStudentDefense() {
         const { data, error } = await sb.rpc('start_defense', {
             p_room: roomId, p_name: name, p_group: group, p_work: code
         });
+        if (!active()) return;
         if (error || !data?.session_id) throw new Error(error?.message || 'Не удалось начать защиту');
         if (classroomState.studentRoom?.id !== roomId || classroomState.examLeavePending || classroomState.examFinished) return;
         if (data.submitted) {
@@ -873,6 +933,7 @@ async function startStudentDefense() {
         updateStudentTimerBadge();
 
         classroomState.timerInterval = setInterval(() => {
+            if (!active()) return;
             classroomState.secondsLeft = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
             updateStudentTimerBadge();
             if (classroomState.secondsLeft <= 0) {
@@ -881,6 +942,7 @@ async function startStudentDefense() {
             }
         }, 1000);
     } catch (err) {
+        if (!active()) return;
         showToast(`Не удалось начать защиту: ${err.message}`, 'warning');
         if (startBtn) {
             startBtn.disabled = false;
@@ -904,6 +966,10 @@ function stopStudentTimer() {
 }
 
 async function submitStudentWork() {
+    const snapshot = captureSession();
+    const generation = studentGeneration;
+    const active = () => isSessionCurrent(snapshot) && generation === studentGeneration;
+    if (!active() || !snapshot.uid) return;
     if (classroomState.examLeavePending) return reportExamLeave();
     if (!classroomState.examSessionId || classroomState.submitting || classroomState.examFinished) return;
     classroomState.submitting = true;
@@ -927,7 +993,7 @@ async function submitStudentWork() {
         const { data, error } = await sb.rpc('submit_exam', {
             p_session: sessionId, p_answers: classroomState.pendingAnswers
         });
-        if (classroomState.examSessionId !== sessionId) return;
+        if (!active() || classroomState.examSessionId !== sessionId) return;
         if (error || !data?.success) throw new Error(error?.message || 'Сервер не подтвердил отправку');
         classroomState.examFinished = true;
         classroomState.examLocked = false;
@@ -936,11 +1002,12 @@ async function submitStudentWork() {
             ? 'Работа сохранена. Ответы поступили после дедлайна, преподаватель увидит отметку.'
             : 'Работа и ответы переданы преподавателю для просмотра.';
     } catch (error) {
+        if (!active()) return;
         title.textContent = 'Работа пока не отправлена';
         summary.textContent = error.message;
         retry.classList.remove('hidden');
     } finally {
-        classroomState.submitting = false;
+        if (active()) classroomState.submitting = false;
     }
 }
 
@@ -950,6 +1017,10 @@ function activeStrictRoom() {
 }
 
 async function reportExamLeave() {
+    const snapshot = captureSession();
+    const generation = studentGeneration;
+    const active = () => isSessionCurrent(snapshot) && generation === studentGeneration;
+    if (!active() || !snapshot.uid) return;
     const roomId = activeStrictRoom();
     if (!roomId || classroomState.examLeavePending === 'sending') return;
     classroomState.examLeavePending = 'sending';
@@ -966,7 +1037,7 @@ async function reportExamLeave() {
     retry.classList.add('hidden');
     try {
         const { data, error } = await sb.rpc('fail_exam_room_on_leave', { p_room: roomId });
-        if (classroomState.studentRoom?.id !== roomId) return;
+        if (!active() || classroomState.studentRoom?.id !== roomId) return;
         if (error || !data) throw new Error(error?.message || 'Запись об экзамене уже завершена');
         classroomState.examFinished = true;
         classroomState.examLocked = false;
@@ -974,7 +1045,8 @@ async function reportExamLeave() {
         title.textContent = 'Экзамен провален';
         summary.textContent = 'Выход из вкладки зафиксирован. Преподаватель увидит отметку.';
     } catch (error) {
-        if (classroomState.studentRoom?.id !== roomId) return;
+        if (!active()) return;
+        if (!active() || classroomState.studentRoom?.id !== roomId) return;
         classroomState.examLeavePending = 'retry';
         title.textContent = 'Выход пока не зафиксирован';
         summary.textContent = error.message;

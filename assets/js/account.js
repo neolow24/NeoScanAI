@@ -2,13 +2,28 @@ let currentUser = null;
 let currentProfile = null;
 let sessionEpoch = 0;
 let logoutPending = false;
+let logoutUnconfirmed = false;
+let loginPending = false;
+let resolveAuthReady;
+const authReady = new Promise(resolve => { resolveAuthReady = resolve; });
+const LOGOUT_MARKER = 'neoscan_logout_unconfirmed';
+try { logoutUnconfirmed = sessionStorage.getItem(LOGOUT_MARKER) === '1'; } catch (_) {}
+
+function setLogoutUnconfirmed(value) {
+    logoutUnconfirmed = value;
+    try {
+        if (value) sessionStorage.setItem(LOGOUT_MARKER, '1');
+        else sessionStorage.removeItem(LOGOUT_MARKER);
+    } catch (_) {}
+}
+
 
 function captureSession() {
     return { epoch: sessionEpoch, uid: currentUser?.id ?? null };
 }
 
 function isSessionCurrent(snapshot) {
-    return !logoutPending && snapshot.epoch === sessionEpoch && snapshot.uid === (currentUser?.id ?? null);
+    return !logoutPending && !logoutUnconfirmed && snapshot.epoch === sessionEpoch && snapshot.uid === (currentUser?.id ?? null);
 }
 
 // Invalidate pending work before clearing private UI; never transfer a document between users.
@@ -30,7 +45,7 @@ function resetPrivateSession({ clearEditorContent = true } = {}) {
         if (name) name.textContent = state.currentDocName;
         handleEditorInput();
     }
-    for (const id of ['cfg-apikey', 'cab-new-pass', 'share-url-input', 'admin-search-input', 'room-create-title', 'room-create-task']) {
+    for (const id of ['cfg-apikey', 'cab-new-pass', 'share-url-input', 'admin-search-input', 'room-create-title', 'room-create-task', 'login-password', 'reg-password', 'recovery-new-pass', 'recovery-confirm-pass']) {
         const el = document.getElementById(id);
         if (el) el.value = '';
     }
@@ -58,6 +73,20 @@ function resetPrivateSession({ clearEditorContent = true } = {}) {
         clearRoomTaskPhoto();
         if (clearEditorContent) resetStudentSessionUI();
     }
+    if (clearEditorContent) {
+        isPasswordRecoveryFlow = false;
+        const toasts = document.getElementById('toast-container');
+        if (toasts) toasts.textContent = '';
+    }
+    for (const id of ['room-create-btn','btn-export-all-excel','stu-check-room-btn']) {
+        const el = document.getElementById(id);
+        if (el) el.disabled = false;
+    }
+    for (const selector of ['#owner-promo-form button[type="submit"]','[data-on-submit="redeem-credit-promo"] button[type="submit"]']) {
+        const button = document.querySelector?.(selector);
+        if (button) button.disabled = false;
+    }
+    document.querySelector?.('[data-on-submit="redeem-credit-promo"]')?.reset();
     closeCabinetModal();
     closeShareModal();
     closeSettingsModal();
@@ -66,6 +95,26 @@ function resetPrivateSession({ clearEditorContent = true } = {}) {
     updateAuthHeaderUI();
 }
 let isPasswordRecoveryFlow = _IS_RECOVERY_URL;
+
+function applyAuthSession(next) {
+    const previousId = currentUser?.id ?? null;
+    const nextId = next?.id ?? null;
+    if (previousId === nextId) {
+        currentUser = next;
+        return;
+    }
+    const restartLocal = previousId === null && nextId !== null &&
+        state.analysisRun?.mode === 'local' &&
+        state.analysisRun.text === document.getElementById('source-input')?.value;
+    const previousDocId = state.currentDocId;
+    currentUser = next;
+    resetPrivateSession({ clearEditorContent: previousId !== null });
+    // A public preset has no account-owned data. Restart only an explicit local run.
+    if (restartLocal) {
+        if (previousDocId?.startsWith('preset_')) state.currentDocId = previousDocId;
+        void runAnalysis('local');
+    }
+}
 
 function openPasswordRecoveryModal() {
     closeCabinetModal();
@@ -86,6 +135,14 @@ function openPasswordRecoveryModal() {
 }
 
 async function initAuth() {
+    try {
+        await initializeAuthSession();
+    } finally {
+        resolveAuthReady();
+    }
+}
+
+async function initializeAuthSession() {
     if (!sb) {
         state.library = [];
         renderLibrary();
@@ -106,14 +163,9 @@ async function initAuth() {
 
     // Подписываемся на события авторизации ДО getSession(), чтобы точно поймать PASSWORD_RECOVERY
     sb.auth.onAuthStateChange((event, session) => {
-        const prevUserId = currentUser?.id ?? null;
-        const nextUserId = session?.user?.id ?? null;
-        // During signOut, do not allow a token refresh to resurrect private UI.
-        if (logoutPending && nextUserId) return;
-        currentUser = session?.user || null;
-        if (prevUserId !== nextUserId) {
-            resetPrivateSession({ clearEditorContent: Boolean(prevUserId) });
-        }
+        if ((logoutPending || logoutUnconfirmed) && session?.user) return;
+        if (event === 'SIGNED_OUT' && !session?.user && !logoutPending) setLogoutUnconfirmed(false);
+        applyAuthSession(session?.user || null);
         updateAuthHeaderUI();
         updateCreditsUI();
 
@@ -130,19 +182,21 @@ async function initAuth() {
         }
     });
 
+    if (logoutUnconfirmed) {
+        updateAuthHeaderUI();
+        updateCreditsUI();
+        return;
+    }
     const initial = captureSession();
     const { data: { session } } = await sb.auth.getSession();
     if (!isSessionCurrent(initial)) return;
-    const next = session?.user || null;
-    if ((currentUser?.id ?? null) !== (next?.id ?? null)) {
-        const hadUser = Boolean(currentUser);
-        currentUser = next;
-        resetPrivateSession({ clearEditorContent: hadUser });
-    }
+    applyAuthSession(session?.user || null);
+    resolveAuthReady();
     updateAuthHeaderUI();
     if (currentUser) {
+        const snapshot = captureSession();
         await Promise.all([loadUserProfile(), syncLibraryFromCloud()]);
-        if (isPasswordRecoveryFlow) {
+        if (isSessionCurrent(snapshot) && isPasswordRecoveryFlow) {
             openPasswordRecoveryModal();
         }
     } else {
@@ -194,6 +248,13 @@ function updateAuthHeaderUI() {
     const btn = document.getElementById('header-auth-btn');
     const label = document.getElementById('header-auth-label');
     if (!btn || !label) return;
+    btn.disabled = logoutPending || loginPending;
+    if (logoutUnconfirmed) {
+        label.textContent = 'Повторить выход';
+        btn.title = 'Выход не подтвержден — нажмите для повтора';
+        return;
+    }
+    btn.title = '';
 
     if (currentUser) {
         const name = currentProfile?.full_name || currentUser.user_metadata?.full_name || currentUser.email.split('@')[0];
@@ -206,6 +267,8 @@ function updateAuthHeaderUI() {
 }
 
 async function openAccountEntry() {
+    if (logoutPending || loginPending) return;
+    if (logoutUnconfirmed) return handleLogout();
     if (!sb) {
         showToast('Укажите SUPABASE_URL и SUPABASE_PUBLISHABLE_KEY в assets/js/supabase-client.js', 'warning');
         return;
@@ -274,6 +337,7 @@ function switchAuthView(view) {
 
 async function handleRegister(e) {
     e.preventDefault();
+    if (logoutPending || logoutUnconfirmed || loginPending) return;
     const email = document.getElementById('reg-email').value.trim();
     const password = document.getElementById('reg-password').value;
     const full_name = document.getElementById('reg-name').value.trim();
@@ -292,12 +356,23 @@ async function handleRegister(e) {
 
 async function handleLogin(e) {
     e.preventDefault();
+    if (logoutPending || logoutUnconfirmed || loginPending) return;
     const email = document.getElementById('login-email').value.trim();
     const password = document.getElementById('login-password').value;
-    const { error } = await sb.auth.signInWithPassword({ email, password });
-    if (error) return showToast('Неверный email или пароль (или почта не подтверждена)', 'warning');
-    closeAuthModal();
-    showToast('Вы вошли в личный кабинет', 'success');
+    loginPending = true;
+    updateAuthHeaderUI();
+    try {
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) return showToast('Неверный email или пароль (или почта не подтверждена)', 'warning');
+        document.getElementById('login-password').value = '';
+        closeAuthModal();
+        showToast('Вы вошли в личный кабинет', 'success');
+    } catch (_) {
+        showToast('Не удалось подтвердить вход. Повторите попытку.', 'warning');
+    } finally {
+        loginPending = false;
+        updateAuthHeaderUI();
+    }
 }
 
 async function handleForgotPassword(e) {
@@ -363,18 +438,22 @@ async function handleChangePassword(e) {
 }
 
 async function handleLogout() {
-    if (logoutPending) return;
+    if (logoutPending || loginPending) return;
     logoutPending = true;
+    setLogoutUnconfirmed(true);
     currentUser = null;
     resetPrivateSession();
     try {
         const { error } = await sb.auth.signOut();
         if (error) throw error;
+        setLogoutUnconfirmed(false);
         showToast('Вы вышли из аккаунта', 'info');
     } catch (error) {
-        showToast('Локальные данные очищены. Серверный выход не подтвержден; повторите выход или перезагрузите страницу.', 'warning');
+        setLogoutUnconfirmed(true);
+        showToast('Локальные данные очищены. Серверный выход не подтвержден. Нажмите «Повторить выход» в шапке.', 'warning');
     } finally {
         logoutPending = false;
+        updateAuthHeaderUI();
     }
 }
 
