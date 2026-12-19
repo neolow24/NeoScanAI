@@ -1,8 +1,18 @@
 // =========================================================================
 let adminUsersCache = [];
+let adminLoadGeneration=0;
+function invalidateAdminUsers(){
+    adminLoadGeneration++;adminUsersCache=[];
+    const tbody=document.getElementById('admin-users-tbody');if(tbody)tbody.textContent='';
+    const count=document.getElementById('admin-users-count');if(count)count.textContent='0 польз.';
+    const search=document.getElementById('admin-search-input');if(search)search.value='';
+}
+function adminAccessCurrent(s){return privilegedSnapshotCurrent(s)&&!!currentProfile?.is_admin;}
 
 async function loadAdminUsers() {
-    if (!sb || !currentProfile?.is_admin) return;
+    if(!sb||!currentUser||accountSwitchPending||!currentProfile?.is_admin){invalidateAdminUsers();return;}
+    const snapshot=privilegedSnapshot(),generation=++adminLoadGeneration;
+    const stillCurrent=()=>adminAccessCurrent(snapshot)&&generation===adminLoadGeneration;
     const tbody = document.getElementById('admin-users-tbody');
     if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-slate-400">Загрузка списка...</td></tr>`;
 
@@ -11,17 +21,20 @@ async function loadAdminUsers() {
         const pageSize = 100;
         for (let offset = 0; ; offset += pageSize) {
             const { data, error } = await sb.rpc('admin_get_users').range(offset, offset + pageSize - 1);
+            if(!stillCurrent())return;
             if (error) throw error;
             if (!Array.isArray(data)) throw new Error('Сервер вернул неверный формат списка');
             users.push(...data);
             if (data.length < pageSize) break;
         }
-        if (!currentProfile?.is_admin) return;
-        adminUsersCache = users;
+        if(!stillCurrent())return;
+        adminUsersCache=users;
         renderAdminUsersTable();
         const countEl = document.getElementById('admin-users-count');
         if (countEl) countEl.textContent = `${users.length} польз.`;
-    } catch (error) {
+    } catch(error) {
+        if(!stillCurrent())return;
+        adminUsersCache=[];const count=document.getElementById('admin-users-count');if(count)count.textContent='0 польз.';
         if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-rose-600">${escapeHtml(error.message)}</td></tr>`;
     }
 }
@@ -29,7 +42,7 @@ async function loadAdminUsers() {
 function renderAdminUsersTable() {
     const tbody = document.getElementById('admin-users-tbody');
     if (!tbody) return;
-    if (!currentUser || !currentProfile?.is_admin) { tbody.textContent = ""; return; }
+    if(!currentUser||accountSwitchPending||!currentProfile?.is_admin){invalidateAdminUsers();return;}
 
     const q = (document.getElementById('admin-search-input')?.value || '').trim().toLowerCase();
     const filtered = q
@@ -108,7 +121,8 @@ function renderAdminUsersTable() {
 }
 
 async function adminModifyUser(targetUserId, delta, newRole, newIsAdmin = null) {
-    if (!sb || !currentProfile?.is_admin) return;
+    if(!sb||!currentUser||accountSwitchPending||!currentProfile?.is_admin||(newIsAdmin!==null&&!currentProfile?.is_super_admin))return;
+    const snapshot=privilegedSnapshot();
     const { data, error } = await sb.rpc('admin_update_user', {
         target_user_id: targetUserId,
         credits_delta: delta,
@@ -116,15 +130,14 @@ async function adminModifyUser(targetUserId, delta, newRole, newIsAdmin = null) 
         new_is_admin: newIsAdmin
     });
 
+    if(!adminAccessCurrent(snapshot))return;
     if (error || !data?.success) {
         return showToast(data?.error || error?.message || 'Ошибка обновления', 'warning');
     }
 
     if (targetUserId === currentUser.id) {
-        currentProfile.credits = data.credits;
-        currentProfile.role = data.role;
-        currentProfile.is_admin = data.is_admin;
-        updateCreditsUI();
+        profileLoadGeneration++;
+        applyAccountProfile({...currentProfile,credits:data.credits,role:data.role,is_admin:data.is_admin});
     }
 
     showToast('Данные пользователя обновлены', 'success');
@@ -132,6 +145,7 @@ async function adminModifyUser(targetUserId, delta, newRole, newIsAdmin = null) 
 }
 
 function adminToggleAdmin(targetUserId, makeAdmin, email) {
+    if(!currentUser||accountSwitchPending||!currentProfile?.is_super_admin||!currentProfile?.is_admin)return;
     const msg = makeAdmin
         ? `Назначить пользователя ${email} администратором? Он сможет видеть всех пользователей и управлять кредитами.`
         : `Снять права администратора с ${email}?`;
@@ -150,12 +164,13 @@ async function adminDeleteAccount(targetUserId, email) {
 }
 
 async function runAdminAccountAction(action, userId, successMessage) {
+    if(!sb||!currentUser||accountSwitchPending||!currentProfile?.is_admin||!['admin_reset_credits','admin_delete_account'].includes(action)||(action==='admin_delete_account'&&!currentProfile?.is_super_admin))return;
+    const snapshot=privilegedSnapshot();
     try {
         const { data, error } = await sb.rpc(action, { p_user: userId });
+        if(!adminAccessCurrent(snapshot))return;
         if (error || !data) throw new Error(error?.message || 'Аккаунт защищён или не найден');
         showToast(successMessage, 'success');
         await loadAdminUsers();
-    } catch (error) {
-        showToast(error.message, 'warning');
-    }
+    } catch(error){if(adminAccessCurrent(snapshot))showToast(error.message,'warning');}
 }

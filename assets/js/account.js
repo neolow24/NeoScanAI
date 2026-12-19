@@ -1,6 +1,40 @@
 let currentUser = null;
 let currentProfile = null;
-let isPasswordRecoveryFlow = _IS_RECOVERY_URL;
+let isPasswordRecoveryFlow = false;
+let accountSessionGeneration=0,profileLoadGeneration=0,privilegedAccessGeneration=0;
+let accountIdentity=null,recoveryIntent=null,recoveryRequestGeneration=0;
+function accountSessionKey(session){return typeof authSessionIdentity==='function'?authSessionIdentity(session):session?.user?.id||null;}
+function accountSnapshot(){return {uid:currentUser?.id,generation:accountSessionGeneration,identity:accountIdentity};}
+function accountSnapshotCurrent(s){return !!s.uid&&!accountSwitchPending&&currentUser?.id===s.uid&&accountSessionGeneration===s.generation&&accountIdentity===s.identity;}
+function privilegedSnapshot(){return {...accountSnapshot(),privileged:privilegedAccessGeneration};}
+function privilegedSnapshotCurrent(s){return accountSnapshotCurrent(s)&&s.privileged===privilegedAccessGeneration;}
+function clearRecoveryIntent(){
+    const active=!!recoveryIntent||isPasswordRecoveryFlow;
+    recoveryIntent=null;isPasswordRecoveryFlow=false;recoveryRequestGeneration++;
+    if(typeof pendingRecoverySession!=='undefined')pendingRecoverySession=null;
+    for(const id of ['recovery-new-pass','recovery-confirm-pass','cab-new-pass']){const el=document.getElementById(id);if(el)el.value='';}
+    const hint=document.getElementById('recovery-email-hint');if(hint)hint.textContent='';
+    const btn=document.getElementById('recovery-submit-btn');if(btn){btn.disabled=false;btn.textContent='Сохранить новый пароль';}
+    if(active)document.getElementById('auth-modal')?.classList?.add('hidden');
+}
+function clearPrivilegedAccess({admin=true,owner=true,teacher=false}={}){
+    privilegedAccessGeneration++;
+    if(admin&&typeof invalidateAdminUsers==='function')invalidateAdminUsers();
+    if(owner&&typeof invalidateOwnerPromos==='function')invalidateOwnerPromos();
+    if(teacher&&typeof classroomState!=='undefined'){
+        classroomState.teacherRooms=[];classroomState.activeRoomId=null;classroomState.activeRoomMeta=null;classroomState.activeSubmissions=[];
+        for(const id of ['teacher-rooms-list','teacher-submissions-tbody','teacher-submissions-title','teacher-submissions-count']){const el=document.getElementById(id);if(el)el.textContent='';}
+        document.getElementById('teacher-submissions-panel')?.classList?.add('hidden');
+    }
+}
+function applyAccountProfile(profile){
+    const prev=currentProfile;currentProfile=profile;
+    const lostAdmin=!!prev?.is_admin&&!profile?.is_admin;
+    const lostOwner=!!prev?.is_super_admin&&!profile?.is_super_admin;
+    const lostTeacher=prev?.role==='Преподаватель'&&profile?.role!=='Преподаватель';
+    if(lostAdmin||lostOwner||lostTeacher){clearPrivilegedAccess({admin:lostAdmin||lostOwner,owner:lostOwner,teacher:lostTeacher});if(lostTeacher&&typeof invalidateAssignmentFileSession==='function')invalidateAssignmentFileSession();}
+    updateCreditsUI();updateAuthHeaderUI();
+}
 let cabinetGeneration = 0;
 let accountSwitchPending = false;
 let cabinetSection = "cab-profile-section";
@@ -8,6 +42,7 @@ let resolveRoomAuthReady;
 const roomAuthReady = new Promise(resolve=>{resolveRoomAuthReady=resolve;});
 
 function openPasswordRecoveryModal() {
+    if(!recoveryIntent?.identity||!accountSnapshotCurrent(recoveryIntent))return;
     closeCabinetModal();
     switchAuthView('recovery');
     const hint = document.getElementById('recovery-email-hint');
@@ -47,29 +82,28 @@ async function initAuth() {
 
     // Подписываемся на события авторизации ДО getSession(), чтобы точно поймать PASSWORD_RECOVERY
     sb.auth.onAuthStateChange((event, session) => {
-        const prevUserId = currentUser?.id || null;
-        currentUser = session?.user || null;
-        const nextUserId = currentUser?.id || null;
-        updateAuthHeaderUI();
-
-        if (event === 'PASSWORD_RECOVERY') {
-            isPasswordRecoveryFlow = true;
-            openPasswordRecoveryModal();
-        }
-
-        // Сразу очищаем чужую/предыдущую медиатеку при смене или выходе из аккаунта
-        if (prevUserId !== nextUserId) {
-            if (typeof invalidateAssignmentFileSession === "function") invalidateAssignmentFileSession();
-            if (prevUserId && typeof classroomState !== 'undefined') resetStudentSessionUI();
-            currentProfile = null;
+        const prevUserId=currentUser?.id||null;
+        const nextIdentity=accountSessionKey(session);
+        const nextUserId=session?.user?.id||null;
+        const identityChanged=prevUserId!==nextUserId || (accountIdentity!==null&&accountIdentity!==nextIdentity);
+        if(identityChanged){
+            accountSessionGeneration++;profileLoadGeneration++;
+            // Preserve the freshly received recovery event; never preserve a stale form.
+            const incomingRecovery=!!nextUserId&&!!nextIdentity&&(event==='PASSWORD_RECOVERY'||(typeof pendingRecoverySession!=='undefined'&&pendingRecoverySession===nextIdentity));
+            clearRecoveryIntent();
+            clearPrivilegedAccess({teacher:true});
+            if(typeof invalidateAssignmentFileSession==='function')invalidateAssignmentFileSession();
+            if(prevUserId&&typeof classroomState!=='undefined')resetStudentSessionUI();
+            currentProfile=null;
+            currentUser=session?.user||null;accountIdentity=nextIdentity;
             closeCabinetModal();
-            updateAuthHeaderUI();
-            memoryAnalysisCache.clear();
-            updateCreditsUI();
-            state.library = [];
-            state.currentDocId = null;
-            renderLibrary();
+            memoryAnalysisCache.clear();state.library=[];state.currentDocId=null;renderLibrary();updateCreditsUI();
+            if(incomingRecovery&&!accountSwitchPending){recoveryIntent=accountSnapshot();isPasswordRecoveryFlow=true;openPasswordRecoveryModal();}
+        } else {
+            currentUser=session?.user||null;accountIdentity=nextIdentity;
+            if(event==='PASSWORD_RECOVERY'&&currentUser&&nextIdentity&&!accountSwitchPending){recoveryIntent=accountSnapshot();isPasswordRecoveryFlow=true;openPasswordRecoveryModal();}
         }
+        updateAuthHeaderUI();
 
         if (currentUser) {
             setTimeout(() => {
@@ -91,18 +125,23 @@ async function initAuth() {
         }
     });
 
+    const initGeneration=accountSessionGeneration;
     let session=null,sessionError=null;
     try {const result=await sb.auth.getSession();session=result.data?.session||null;sessionError=result.error;}
     catch(error){sessionError=error;}
-    currentUser = session?.user || null;
+    const initIdentity=accountSessionKey(session);
+    if(initGeneration!==accountSessionGeneration&&accountIdentity!==initIdentity){resolveRoomAuthReady();return;}
+    if(accountIdentity&&accountIdentity!==initIdentity){accountSessionGeneration++;profileLoadGeneration++;clearRecoveryIntent();clearPrivilegedAccess({teacher:true});currentProfile=null;}
+    currentUser=session?.user||null;accountIdentity=initIdentity;
+    if(currentUser&&accountIdentity&&!accountSwitchPending&&typeof pendingRecoverySession!=='undefined'&&pendingRecoverySession===accountIdentity&&!recoveryIntent){
+        recoveryIntent=accountSnapshot();isPasswordRecoveryFlow=true;openPasswordRecoveryModal();
+    }
     updateAuthHeaderUI();
     // Do not make shared-room entry wait for the profile or media library network requests.
     resolveRoomAuthReady();
     if (currentUser) {
         await Promise.all([loadUserProfile(), syncLibraryFromCloud()]);
-        if (isPasswordRecoveryFlow) {
-            openPasswordRecoveryModal();
-        }
+        if (_IS_RECOVERY_URL && !isPasswordRecoveryFlow && !recoveryIntent)showToast('Сессия восстановления не подтверждена. Запросите новую ссылку.', 'warning');
     } else {
         currentProfile = null;
         state.library = [];
@@ -119,18 +158,16 @@ async function initAuth() {
     }
 }
 window.addEventListener('DOMContentLoaded', initAuth);
+window.addEventListener('focus',()=>{if(currentUser&&!accountSwitchPending&&(currentProfile?.is_admin||currentProfile?.is_super_admin))void loadUserProfile().catch(()=>{});});
 
 async function loadUserProfile() {
     if (!sb || !currentUser) return null;
 
-    const userId = currentUser.id;
-    const { data, error } = await sb.from('user_profiles').select('*').eq('user_id', userId).maybeSingle();
-    if (currentUser?.id !== userId) return null;
-    if (error) console.warn('Profile load error:', error.message);
-    currentProfile = data ?? null;
-    updateCreditsUI();
-    updateAuthHeaderUI();
-    return currentProfile;
+    const snap=accountSnapshot(),generation=++profileLoadGeneration;
+    const {data,error}=await sb.from('user_profiles').select('*').eq('user_id',snap.uid).maybeSingle();
+    if(!accountSnapshotCurrent(snap)||generation!==profileLoadGeneration)return null;
+    if(error)console.warn('Profile load error:',error.message);
+    applyAccountProfile(error?null:(data??null));return currentProfile;
 }
 
 function updateCreditsUI() {
@@ -196,6 +233,8 @@ function renderCabinetSection(requested) {
 }
 
 function updateCabinetAccess() {
+    if(!currentUser||!currentProfile?.is_admin){if(typeof invalidateAdminUsers==='function')invalidateAdminUsers();}
+    if(!currentUser||!currentProfile?.is_super_admin){if(typeof invalidateOwnerPromos==='function')invalidateOwnerPromos();}
     for (const id of CABINET_SECTIONS) {
         document.getElementById('tab-' + id)?.classList.toggle('hidden', !canOpenCabinetSection(id));
     }
@@ -242,7 +281,7 @@ async function openAccountEntry(sectionId = 'cab-profile-section') {
     else if (cabinetSection === 'cab-promo-section' && currentProfile?.is_super_admin) await loadCreditPromos();
 }
 
-function closeAuthModal() { document.getElementById('auth-modal').classList.add('hidden'); }
+function closeAuthModal() { if(recoveryIntent)clearRecoveryIntent(); document.getElementById('auth-modal').classList.add('hidden'); }
 function closeCabinetModal() {
     cabinetGeneration++;
     document.getElementById('cabinet-modal').classList.add('hidden');
@@ -250,6 +289,7 @@ function closeCabinetModal() {
 }
 
 function switchAuthView(view) {
+    if(view!=='recovery'&&recoveryIntent)clearRecoveryIntent();
     ['login', 'register', 'forgot', 'recovery'].forEach(v => {
         document.getElementById(`form-${v}`)?.classList.toggle('hidden', v !== view);
     });
@@ -270,6 +310,7 @@ function switchAuthView(view) {
 
 async function handleRegister(e) {
     e.preventDefault();
+    if(accountSwitchPending)return;
     const email = document.getElementById('reg-email').value.trim();
     const password = document.getElementById('reg-password').value;
     const full_name = document.getElementById('reg-name').value.trim();
@@ -300,6 +341,7 @@ async function handleLogin(e) {
 
 async function handleForgotPassword(e) {
     e.preventDefault();
+    if(accountSwitchPending)return;
     const email = document.getElementById('forgot-email').value.trim();
     const btn = document.getElementById('forgot-submit-btn');
     if (btn) btn.disabled = true;
@@ -317,10 +359,14 @@ async function handleForgotPassword(e) {
 
 async function handleRecoveryPasswordSubmit(e) {
     e.preventDefault();
-    if (!sb) return;
+    if(!sb||!recoveryIntent?.identity||!accountSnapshotCurrent(recoveryIntent)||!isPasswordRecoveryFlow||document.getElementById('form-recovery')?.classList.contains('hidden'))return showToast('Сессия восстановления завершена. Запросите новую ссылку.','warning');
+    const intent=recoveryIntent;
     const newPass = document.getElementById('recovery-new-pass').value;
     const confirmPass = document.getElementById('recovery-confirm-pass').value;
     const btn = document.getElementById('recovery-submit-btn');
+    if(btn?.disabled)return;
+    const request=++recoveryRequestGeneration;
+    const stillCurrent=()=>request===recoveryRequestGeneration&&recoveryIntent===intent&&accountSnapshotCurrent(intent);
 
     if (newPass.length < 6) {
         return showToast('Пароль должен быть не короче 6 символов', 'warning');
@@ -334,30 +380,37 @@ async function handleRecoveryPasswordSubmit(e) {
         btn.textContent = 'Сохранение...';
     }
     try {
-        const { error } = await sb.auth.updateUser({ password: newPass });
-        if (error) return showToast(`Ошибка смены пароля: ${error.message}`, 'warning');
+        const {data:authData,error:authError}=await sb.auth.getSession();
+        if(!stillCurrent())return;
+        if(authError||accountSessionKey(authData?.session)!==intent.identity||authData?.session?.user?.id!==intent.uid){clearRecoveryIntent();return showToast('Сессия восстановления изменилась. Запросите новую ссылку.','warning');}
+        const {error}=await updatePasswordForSession(authData.session,newPass);
+        if(!stillCurrent())return;
+        if(error)return showToast('Ошибка смены пароля: '+error.message,'warning');
 
-        isPasswordRecoveryFlow = false;
-        document.getElementById('recovery-new-pass').value = '';
-        document.getElementById('recovery-confirm-pass').value = '';
+        clearRecoveryIntent();
         try { history.replaceState(null, '', window.location.pathname); } catch (_) {}
         closeAuthModal();
         showToast('Новый пароль успешно сохранен! Вы вошли в аккаунт.', 'success');
-    } finally {
-        if (btn) {
-            btn.disabled = false;
-            btn.textContent = 'Сохранить новый пароль';
-        }
+    } catch(error){if(stillCurrent())showToast('Не удалось сменить пароль. Повторите попытку.','warning');}
+    finally {
+        if(btn&&request===recoveryRequestGeneration){btn.disabled=false;btn.textContent='Сохранить новый пароль';}
     }
 }
 
 async function handleChangePassword(e) {
     e.preventDefault();
-    const password = document.getElementById('cab-new-pass').value;
-    const { error } = await sb.auth.updateUser({ password });
-    if (error) return showToast(error.message, 'warning');
-    document.getElementById('cab-new-pass').value = '';
-    showToast('Пароль успешно обновлен!', 'success');
+    if(!sb||!currentUser||accountSwitchPending||recoveryIntent)return;
+    const snap=accountSnapshot();
+    const password=document.getElementById('cab-new-pass').value;
+    try {
+        const {data:authData,error:authError}=await sb.auth.getSession();
+        if(!accountSnapshotCurrent(snap)||!snap.identity||authError||authData?.session?.user?.id!==snap.uid||accountSessionKey(authData.session)!==snap.identity)return;
+        const {error}=await updatePasswordForSession(authData.session,password);
+        if(!accountSnapshotCurrent(snap))return;
+        if(error)return showToast(error.message,'warning');
+        document.getElementById('cab-new-pass').value = '';
+        showToast('Пароль успешно обновлен!', 'success');
+    } catch {if(accountSnapshotCurrent(snap))showToast('Не удалось сменить пароль. Повторите попытку.','warning');}
 }
 
 // A new account always starts in a fresh page; never keep a second auth token
@@ -369,7 +422,7 @@ async function handleSwitchAccount() {
     }
     if (!confirm('Перейти в другой аккаунт? Сохраните несохранённую работу перед выходом.')) return;
     accountSwitchPending = true;
-    cabinetGeneration++;
+    cabinetGeneration++;accountSessionGeneration++;profileLoadGeneration++;clearRecoveryIntent();clearPrivilegedAccess({teacher:true});
     const button = document.getElementById('cab-switch-account-btn');
     if (button) button.disabled = true;
     let confirmed = false;
@@ -391,8 +444,12 @@ async function handleSwitchAccount() {
 }
 
 async function handleLogout() {
-    if (accountSwitchPending) return;
-    await sb.auth.signOut();
+    if(accountSwitchPending||!sb||!currentUser)return;
+    if(typeof classroomState!=='undefined'&&classroomState.examLocked&&!classroomState.examFinished)return showToast('Сначала завершите экзамен','warning');
+    accountSwitchPending=true;accountSessionGeneration++;profileLoadGeneration++;clearRecoveryIntent();clearPrivilegedAccess({teacher:true});
+    try {const {error}=await sb.auth.signOut();const {data,error:sessionError}=await sb.auth.getSession();if(error||sessionError||!data||data.session)throw Error('logout not confirmed');}
+    catch {showToast('Выход не подтверждён. Обновите страницу и повторите выход.','warning');return;}
+    accountSwitchPending=false;accountIdentity=null;
     if (typeof invalidateAssignmentFileSession === "function") invalidateAssignmentFileSession();
     state.config.apiKey = '';
     document.getElementById('cfg-apikey').value = '';

@@ -1,9 +1,13 @@
+let ownerPromoGeneration=0;
+function invalidateOwnerPromos(){ownerPromoGeneration++;const list=document.getElementById('owner-promo-list');if(list)list.textContent='';const form=document.getElementById('owner-promo-form');if(form?.reset)resetCreditPromoEditor();}
+function ownerPromoCurrent(s){return privilegedSnapshotCurrent(s)&&!!currentProfile?.is_super_admin;}
 async function loadCreditPromos() {
-    if (!currentProfile?.is_super_admin) return;
-    const userId = currentUser?.id;
+    if(!currentUser||accountSwitchPending||!currentProfile?.is_super_admin)return;
+    const snapshot=privilegedSnapshot(),generation=++ownerPromoGeneration;
+    const stillCurrent=()=>ownerPromoCurrent(snapshot)&&generation===ownerPromoGeneration;
     const list = document.getElementById('owner-promo-list');
     const { data, error } = await sb.rpc('owner_list_credit_promos');
-    if (currentUser?.id !== userId || !currentProfile?.is_super_admin) return;
+    if(!stillCurrent())return;
     list.replaceChildren();
     if (error || !data?.length) {
         list.textContent = error ? error.message : 'Промокодов пока нет';
@@ -15,6 +19,7 @@ async function loadCreditPromos() {
         button.className = 'block w-full rounded-lg border border-slate-300 dark:border-obsidian-border px-3 py-2 text-left';
         button.textContent = `${promo.label} · ${promo.credits} кред. · ${promo.used_count}/${promo.max_uses} · ${promo.active ? 'Активен' : 'Выключен'}`;
         button.addEventListener('click', () => {
+            if(!stillCurrent())return;
             const form = document.getElementById('owner-promo-form');
             form.dataset.promoId = promo.id;
             form.elements.label.value = promo.label;
@@ -36,6 +41,7 @@ function resetCreditPromoEditor() {
 }
 
 function generateCreditPromo() {
+    if(!currentUser||accountSwitchPending||!currentProfile?.is_super_admin)return;
     const form = document.getElementById('owner-promo-form');
     const random = crypto.getRandomValues(new Uint8Array(12));
     form.elements.code.value = Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -43,12 +49,12 @@ function generateCreditPromo() {
 
 async function saveCreditPromo(event) {
     event.preventDefault();
-    if (!currentProfile?.is_super_admin) return;
-    const form = event.target;
+    if(!currentUser||accountSwitchPending||!currentProfile?.is_super_admin)return;
+    const form=event.target;
     const button = form.querySelector('button[type="submit"]');
     if (button.disabled) return;
-    const userId = currentUser?.id;
-    const code = form.elements.code.value.trim().toUpperCase();
+    const snapshot=privilegedSnapshot();
+    const code=form.elements.code.value.trim().toUpperCase();
     button.disabled = true;
     try {
         const { error } = await sb.rpc('owner_save_credit_promo', {
@@ -59,7 +65,7 @@ async function saveCreditPromo(event) {
             p_max_uses: Number(form.elements.limit.value),
             p_active: form.elements.active.checked
         });
-        if (currentUser?.id !== userId || !currentProfile?.is_super_admin || document.getElementById('cabinet-modal').classList.contains('hidden')) return;
+        if(!ownerPromoCurrent(snapshot)||document.getElementById('cabinet-modal').classList.contains('hidden'))return;
         const result = document.getElementById('owner-promo-result');
         if (error) {
             result.textContent = error.message;

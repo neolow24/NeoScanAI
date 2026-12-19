@@ -26,3 +26,32 @@ function getAuthRedirectUrl() {
 
 const isSupabaseConfigured = !SUPABASE_URL.includes('YOUR_PROJECT') && SUPABASE_PUBLISHABLE_KEY !== 'YOUR_PUBLISHABLE_KEY' && window.supabase;
 const sb = isSupabaseConfigured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY) : null;
+
+// Capture the authenticated recovery event early, before the editor or account UI initializes.
+function authSessionIdentity(session) {
+    if(!session?.user?.id)return null;
+    let sessionId=null;
+    try {
+        const part=session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+        const claims=JSON.parse(atob(part.padEnd(Math.ceil(part.length/4)*4,'=')));
+        if(typeof claims.session_id==='string')sessionId=claims.session_id;
+    } catch {}
+    return sessionId?session.user.id+':'+sessionId:null;
+}
+let pendingRecoverySession=null;
+if(sb)sb.auth.onAuthStateChange((event,session)=>{
+    const identity=authSessionIdentity(session);
+    if(event==='PASSWORD_RECOVERY' && identity)pendingRecoverySession=identity;
+    else if(pendingRecoverySession && pendingRecoverySession!==identity)pendingRecoverySession=null;
+});
+
+// Bind the mutation to the exact validated session, not a later SDK session.
+async function updatePasswordForSession(session,password){
+    if(!authSessionIdentity(session)||!session?.access_token)return {error:new Error('Сессия не подтверждена')};
+    const response=await fetch(new URL('/auth/v1/user',SUPABASE_URL),{
+        method:'PUT',headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
+        body:JSON.stringify({password}),cache:'no-store',redirect:'error'
+    });
+    if(!response.ok){const data=await response.json().catch(()=>null);return {error:new Error(data?.msg||data?.message||'Сервер отклонил смену пароля')};}
+    return {error:null};
+}
