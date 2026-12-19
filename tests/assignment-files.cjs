@@ -39,7 +39,56 @@ test('teacher file resolution checks ownership, student resolution checks active
  h.run("classroomState.inStudentMode=true;classroomState.studentRoom=classroomState.teacherRooms[0]");
  assert.ok(h.run("resolveTaskFile('student','r',0)"));assert.equal(h.run("resolveTaskFile('student','other',0)"),null);
 });
-test('task file name in room UI escaped and office files are download-only',()=>{
+test('task file name is escaped and Word preview is supported',()=>{
  const h=harness();const html=h.run("taskFileRows({id:'r',task_files:[{name:'<x>.docx',path:'A/file.docx',mime:TASK_FILE_TYPES.docx,size:10}]},'student')");
- assert.ok(html.includes('&lt;x>'));assert.ok(!html.includes('<x>'));assert.ok(!html.includes('preview-task-file'));assert.ok(html.includes('download-task-file'));
+ assert.ok(html.includes('&lt;x>'));assert.ok(!html.includes('<x>'));assert.ok(html.includes('preview-task-file'));assert.ok(html.includes('download-task-file'));
+});
+
+test('strict room: original download only during preparation, regular room unaffected',()=>{
+ const h=harness();h.run("classroomState.studentRoom={id:'r',strict_exam:true,task_files:[{path:'x',name:'file.docx',mime:TASK_FILE_TYPES.docx}]};classroomState.preparingExam=true");
+ assert.ok(h.run("taskFileRows(classroomState.studentRoom,'student')").includes('download-task-file'));
+ h.run('classroomState.preparingExam=false');
+ assert.ok(!h.run("taskFileRows(classroomState.studentRoom,'student')").includes('download-task-file'));
+ assert.ok(h.run("taskFileRows(classroomState.studentRoom,'student')").includes('preview-task-file'));
+ assert.ok(h.run("taskFileRows(classroomState.studentRoom,'teacher')").includes('download-task-file'));
+ h.run('classroomState.studentRoom.strict_exam=false');assert.ok(h.run("taskFileRows(classroomState.studentRoom,'student')").includes('download-task-file'));
+});
+
+function examHarness(){
+ const nodes=new Map(),listeners={},calls=[],toasts=[];
+ const node=id=>{if(!nodes.has(id)){const classes=new Set();nodes.set(id,{value:'',innerHTML:'',textContent:'',disabled:false,addEventListener(){},replaceChildren(){},focus(){},classList:{add:x=>classes.add(x),remove:x=>classes.delete(x),toggle:(x,on)=>on?classes.add(x):classes.delete(x),contains:x=>classes.has(x)}})}return nodes.get(id)};
+ const room={id:'room',room_code:'ABCDEFGHJK',title:'Test',strict_exam:true,task_files:[{path:'x',name:'task.docx',mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}]};
+ const ctx=vm.createContext({currentUser:{id:'student'},currentProfile:{role:'Студент'},document:{getElementById:node,hidden:false,addEventListener:(type,fn)=>listeners[type]=fn},window:{addEventListener(){}},lucide:{createIcons(){}},formatBytes:x=>String(x),escapeHtml:String,showToast:(...a)=>toasts.push(a),sb:{auth:{getSession:async()=>({data:{session:{access_token:'token'}}})},rpc:async(name)=>{calls.push(name);return {data:name==='get_room_by_code'?room:true}},storage:{from:()=>({download:async()=>{calls.push('download');return {data:{}}}})}}});
+ vm.runInContext(fs.readFileSync(path.join(root,'assets/js/classroom.js'),'utf8'),ctx);
+ vm.runInContext(source,ctx);vm.runInContext("classroomState.inStudentMode=true",ctx);
+ node('stu-room-code').value=room.room_code;
+ return {room,ctx,node,listeners,calls,toasts,run:code=>vm.runInContext(code,ctx)};
+}
+test('strict attachment room waits for explicit start; tab leave before start harmless and after start fails',async()=>{
+ const h=examHarness();await h.run('verifyStudentRoomCode()');
+ assert.equal(h.run('classroomState.preparingExam'),true);
+ assert.equal(h.run('classroomState.examLocked'),false);
+ assert.ok(h.node('stu-answer-area').classList.contains('hidden'));
+ h.ctx.document.hidden=true;h.listeners.visibilitychange();assert.deepEqual(h.calls,['get_room_by_code']);
+ h.run('startPreparedExam()');assert.equal(h.run('classroomState.examLocked'),false);
+ h.ctx.document.hidden=false;
+ h.run('studentTaskFileRequests.set(classroomState.studentRoom,1);startPreparedExam()');
+ assert.equal(h.run('classroomState.examLocked'),false);
+ h.run('studentTaskFileRequests.set(classroomState.studentRoom,0);startPreparedExam()');
+ assert.equal(h.run('classroomState.examLocked'),true);
+ assert.equal(h.run('classroomState.preparingExam'),false);
+ assert.ok(!h.node('stu-answer-area').classList.contains('hidden'));
+ await h.run("accessTaskFile({stopPropagation(){}},{dataset:{scope:'student',roomId:'room',index:'0'}},false)");
+ assert.ok(!h.calls.includes('download'));
+ h.ctx.document.hidden=true;h.listeners.visibilitychange();await new Promise(r=>setImmediate(r));
+ assert.ok(h.calls.includes('fail_exam_room_on_leave'));assert.equal(h.run('classroomState.examFinished'),true);
+});
+test('strict room without files locks immediately; non-strict room remains unchanged',async()=>{
+ const h=examHarness();h.room.task_files=[];await h.run('verifyStudentRoomCode()');
+ assert.equal(h.run('classroomState.examLocked'),true);
+ assert.equal(h.run('classroomState.preparingExam'),false);
+ assert.ok(!h.node('stu-answer-area').classList.contains('hidden'));
+ const g=examHarness();g.room.strict_exam=false;await g.run('verifyStudentRoomCode()');
+ assert.equal(g.run('classroomState.examLocked'),false);assert.equal(g.run('classroomState.preparingExam'),false);
+ assert.ok(g.node('stu-task-files').innerHTML.includes('download-task-file'));
 });

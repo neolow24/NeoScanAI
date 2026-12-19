@@ -12,6 +12,9 @@ let assignmentFileGeneration = 0;
 let draftTaskFiles = [];
 let assignmentUploadPending = false;
 let taskPreviewGeneration = 0;
+const studentTaskFileRequests = new WeakMap();
+function studentTaskFilePending() { const room=classroomState.studentRoom; return !!room && (studentTaskFileRequests.get(room)||0)>0; }
+function taskDownloadAllowed(room,scope) { return scope !== 'student' || !room?.strict_exam || classroomState.preparingExam === true; }
 let taskPdf = null, taskPdfRender = null, taskPreviewUrl = null, taskPdfPage = 1;
 
 function assignmentSnapshot() { return { uid: currentUser?.id, generation: assignmentFileGeneration }; }
@@ -81,10 +84,10 @@ async function uploadAssignmentFiles(files, snapshot, uploadedPaths) {
 function roomTaskFiles(room) {
     return Array.isArray(room?.task_files) ? room.task_files.filter(f => f && typeof f.path === 'string' && typeof f.name === 'string' && Object.values(TASK_FILE_TYPES).includes(f.mime)).slice(0,TASK_FILE_LIMIT) : [];
 }
-function canPreviewTaskFile(f) { return f.mime === 'application/pdf' || f.mime === 'text/plain' || ['image/jpeg','image/png','image/webp'].includes(f.mime); }
+function canPreviewTaskFile(f) { return [TASK_FILE_TYPES.pdf,TASK_FILE_TYPES.txt,TASK_FILE_TYPES.docx,TASK_FILE_TYPES.xlsx,TASK_FILE_TYPES.jpg,TASK_FILE_TYPES.png,TASK_FILE_TYPES.webp].includes(f.mime); }
 function taskFileRows(room, scope) {
     const files = roomTaskFiles(room);
-    return files.map((f,index) => `<div class="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 dark:border-obsidian-border px-2 py-2 bg-white dark:bg-obsidian-bg"><i data-lucide="file-text" class="w-4 h-4 text-indigo-500 shrink-0"></i><span class="flex-1 min-w-0 break-all text-xs">${escapeHtml(f.name)} <span class="text-[10px] text-slate-500">(${formatBytes(Number(f.size)||0)})</span></span>${canPreviewTaskFile(f)?`<button type="button" data-on-click="preview-task-file" data-scope="${scope}" data-room-id="${escapeHtml(room.id)}" data-index="${index}" class="px-2 py-1 rounded-lg border text-xs text-indigo-600 dark:text-indigo-300">Просмотр</button>`:''}<button type="button" data-on-click="download-task-file" data-scope="${scope}" data-room-id="${escapeHtml(room.id)}" data-index="${index}" class="px-2 py-1 rounded-lg border text-xs">Скачать</button></div>`).join('');
+    return files.map((f,index) => `<div class="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 dark:border-obsidian-border px-2 py-2 bg-white dark:bg-obsidian-bg"><i data-lucide="file-text" class="w-4 h-4 text-indigo-500 shrink-0"></i><span class="flex-1 min-w-0 break-all text-xs">${escapeHtml(f.name)} <span class="text-[10px] text-slate-500">(${formatBytes(Number(f.size)||0)})</span></span>${canPreviewTaskFile(f)?`<button type="button" data-on-click="preview-task-file" data-scope="${scope}" data-room-id="${escapeHtml(room.id)}" data-index="${index}" class="px-2 py-1 rounded-lg border text-xs text-indigo-600 dark:text-indigo-300">Просмотр</button>`:''}${taskDownloadAllowed(room,scope)?`<button type="button" data-on-click="download-task-file" data-scope="${scope}" data-room-id="${escapeHtml(room.id)}" data-index="${index}" class="px-2 py-1 rounded-lg border text-xs">Скачать</button>`:'<span class="text-[10px] text-slate-500">'+(canPreviewTaskFile(f)?'':'Только до старта')+'</span>'}</div>`).join('');
 }
 function resolveTaskFile(scope, roomId, index) {
     if (!currentUser || !Number.isInteger(index) || index < 0) return null;
@@ -98,8 +101,11 @@ async function accessTaskFile(event, element, preview = false) {
     const {scope,roomId} = element.dataset, index=Number(element.dataset.index);
     const f=resolveTaskFile(scope,roomId,index), snapshot=assignmentSnapshot();
     if (!f) return;
+    const studentRoom=scope==='student'?classroomState.studentRoom:null;
     if (preview && !canPreviewTaskFile(f)) return;
-    const stillCurrent=()=>assignmentSnapshotCurrent(snapshot) && resolveTaskFile(scope,roomId,index)?.path===f.path;
+    if (!preview && !taskDownloadAllowed(studentRoom,scope)) return showToast('Скачивание доступно только до начала экзамена.', 'warning');
+    const stillCurrent=()=>assignmentSnapshotCurrent(snapshot) && (!studentRoom || classroomState.studentRoom===studentRoom) && resolveTaskFile(scope,roomId,index)?.path===f.path;
+    if(studentRoom)studentTaskFileRequests.set(studentRoom,(studentTaskFileRequests.get(studentRoom)||0)+1);
     element.disabled = true;
     try {
         const {data,error}=await sb.storage.from(ASSIGNMENT_FILES_BUCKET).download(f.path);
@@ -107,12 +113,13 @@ async function accessTaskFile(event, element, preview = false) {
         if (error || !data) throw Error('Файл недоступен');
         if (preview) await showTaskFilePreview(f,data,stillCurrent);
         else {
+            if (!taskDownloadAllowed(studentRoom,scope)) return;
             const url=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}));
             const a=document.createElement('a'); a.href=url; a.download=f.name; document.body.appendChild(a); a.click(); a.remove();
             setTimeout(()=>URL.revokeObjectURL(url),30000);
         }
-    } catch { if (stillCurrent()) showToast('Не удалось открыть файл задания. Проверьте доступ или скачайте его.', 'warning'); }
-    finally { if (stillCurrent()) element.disabled=false; }
+    } catch { if (stillCurrent()) showToast('Не удалось открыть файл задания. Проверьте доступ или попросите преподавателя предоставить PDF.', 'warning'); }
+    finally { if(studentRoom)studentTaskFileRequests.set(studentRoom,Math.max(0,(studentTaskFileRequests.get(studentRoom)||1)-1)); if (stillCurrent()) element.disabled=false; }
 }
 function closeTaskFilePreview() {
     taskPreviewGeneration++;
@@ -138,6 +145,35 @@ async function showTaskFilePreview(f,blob,stillCurrent) {
         taskPdf=pdf;taskPdfPage=1;
         document.getElementById('task-pdf-controls').classList.remove('hidden');
         dialog.showModal();await renderTaskPdfPage(0);
+    } else if(f.mime===TASK_FILE_TYPES.docx || f.mime===TASK_FILE_TYPES.xlsx) {
+        const bytes=await blob.arrayBuffer();
+        if(generation!==taskPreviewGeneration || !stillCurrent())return;
+        let value, note;
+        if(f.mime===TASK_FILE_TYPES.docx) {
+            if(!window.mammoth)throw Error('Word недоступен');
+            const result=await window.mammoth.extractRawText({arrayBuffer:bytes});
+            value=String(result.value||'');
+            note='Текст Word без исходного оформления, изображений и сложных элементов. Для точного вида используйте PDF.';
+        } else {
+            if(!window.XLSX)throw Error('Excel недоступен');
+            const book=window.XLSX.read(bytes,{type:'array',sheetRows:201,cellFormula:false,cellHTML:false});
+            const blocks=[];
+            for(const name of book.SheetNames.slice(0,10)){
+                const sheet=book.Sheets[name];
+                if(!sheet?.['!ref'])continue;
+                const range=window.XLSX.utils.decode_range(sheet['!ref']);
+                range.e.r=Math.min(range.e.r,range.s.r+199);
+                range.e.c=Math.min(range.e.c,range.s.c+29);
+                const rows=window.XLSX.utils.sheet_to_json(sheet,{header:1,range,raw:false,defval:''});
+                blocks.push(name+'\n'+rows.map(row=>row.join('\t')).join('\n'));
+            }
+            value=blocks.join('\n\n');
+            note='Упрощённый просмотр Excel: до 10 листов, 200 строк и 30 столбцов на лист, без исходного оформления и диаграмм.';
+        }
+        if(generation!==taskPreviewGeneration || !stillCurrent())return;
+        const msg=document.createElement('p');msg.className='text-xs text-amber-600 dark:text-amber-300 mb-3';msg.textContent=note;
+        const pre=document.createElement('pre');pre.className='whitespace-pre-wrap break-words text-sm';pre.textContent=value.slice(0,500000)+(value.length>500000?'\n… Предпросмотр ограничен.':'');
+        content.append(msg,pre);dialog.showModal();
     } else if(f.mime==='text/plain') {
         const value=await blob.text();
         if(generation!==taskPreviewGeneration || !stillCurrent())return;

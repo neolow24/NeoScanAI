@@ -883,7 +883,7 @@
                         </div>
                         <label class="flex items-start gap-2 text-xs">
                             <input id="room-strict-exam" type="checkbox" checked class="mt-0.5 accent-indigo-600">
-                            <span><strong>Режим экзамена.</strong> Запрещает вставку. Уход со вкладки после входа в комнату завершает попытку.</span>
+                            <span><strong>Режим экзамена.</strong> Запрещает вставку. Уход со вкладки после начала экзамена завершает попытку. При наличии файлов ученик сначала сможет подготовить материалы.</span>
                         </label>
                         <div>
                             <label for="room-create-task" class="block text-[11px] font-medium text-slate-500 dark:text-zinc-400 mb-1">
@@ -899,7 +899,7 @@
                                 </button>
                                 <span id="room-task-file-count" class="text-xs text-slate-500">0/5</span>
                             </div>
-                            <p class="text-[11px] text-slate-500 dark:text-zinc-400">PDF, DOCX, XLSX, PPTX, TXT, JPG, PNG, WEBP · до 10 МБ каждый. Для строгого экзамена рекомендуем PDF, TXT или изображения: они открываются внутри вкладки.</p>
+                            <p class="text-[11px] text-slate-500 dark:text-zinc-400">PDF, DOCX, XLSX, PPTX, TXT, JPG, PNG, WEBP · до 10 МБ каждый. Для строгого экзамена рекомендуем PDF: оригиналы можно скачать до старта, Word и Excel доступны также в упрощённом просмотре.</p>
                             <div id="room-task-files-list" class="space-y-1.5"></div>
                         </div>
                     </form>
@@ -1122,7 +1122,7 @@
 
                         <div id="stu-defense-note" class="hidden p-3 rounded-xl bg-rose-50/80 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-800 dark:text-rose-200 text-[11px] flex items-start gap-2">
                             <i data-lucide="shield-alert" class="w-4 h-4 shrink-0 mt-0.5"></i>
-                            <span>Экзамен: вставка отключена. После входа в комнату выход из вкладки завершит попытку.</span>
+                            <span>Экзамен: вставка отключена. После начала экзамена выход из вкладки завершит попытку.</span>
                         </div>
 
                         <!-- Блок открывается ТОЛЬКО после успешной проверки кода комнаты через RPC -->
@@ -1134,7 +1134,7 @@
                                 </div>
                                 <div id="stu-task-text" class="hidden text-xs text-slate-800 dark:text-zinc-100 leading-relaxed whitespace-pre-wrap break-words max-h-56 overflow-y-auto pr-1"></div>
                                 <div id="stu-task-files" class="space-y-2"></div>
-                                <p id="stu-task-files-warning" class="hidden text-[11px] text-amber-700 dark:text-amber-300">В режиме экзамена не переходите в другие вкладки и приложения. PDF, TXT и изображения можно просмотреть здесь; для офисных документов уточните у преподавателя порядок работы.</p>
+                                <p id="stu-task-files-warning" class="hidden text-[11px] text-amber-700 dark:text-amber-300"></p>
                                 <div id="stu-task-image-wrap" class="hidden space-y-1.5">
                                     <img id="stu-task-image" src="" alt="Фото задания от преподавателя" data-on-click="open-task-image-lightbox" class="w-full max-h-72 object-contain rounded-xl border border-indigo-200/80 dark:border-indigo-500/30 bg-white dark:bg-obsidian-bg cursor-zoom-in">
                                     <div class="text-[10px] text-indigo-600/80 dark:text-indigo-300/80 flex items-center gap-1">
@@ -1144,6 +1144,11 @@
                                 </div>
                             </div>
 
+                            <div id="stu-exam-preparation" class="hidden space-y-2 rounded-xl border border-indigo-200 dark:border-indigo-500/30 p-3">
+                                <p class="text-xs font-medium">Подготовка к экзамену — можно открыть или скачать материалы. Контроль вкладки начнётся после нажатия кнопки.</p>
+                                <button type="button" data-on-click="start-prepared-exam" class="w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3">Начать экзамен</button>
+                            </div>
+                            <div id="stu-answer-area" class="hidden space-y-4">
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
                                     <label for="stu-name" class="block font-semibold text-slate-700 dark:text-zinc-300 mb-1">ФИО студента</label>
@@ -1166,6 +1171,7 @@
                                 <i data-lucide="play" class="w-4 h-4"></i>
                                 <span>Перейти к защите (3 вопроса на время)</span>
                             </button>
+                            </div>
                         </div>
                     </div>
 
@@ -1248,11 +1254,11 @@
     <script src="assets/js/ui.js" defer></script>
     <script src="assets/js/supabase-client.js" defer></script>
     <script src="assets/js/account.js?v=assignment-files-v1" defer></script>
-    <script src="assets/js/classroom.js?v=assignment-files-v1" defer></script>
-    <script src="assets/js/assignment-files.js?v=1" defer></script>
+    <script src="assets/js/classroom.js?v=exam-preparation-v2" defer></script>
+    <script src="assets/js/assignment-files.js?v=exam-preparation-v2" defer></script>
     <script src="assets/js/admin.js?v=cabinet-v3" defer></script>
     <script src="assets/js/promos.js" defer></script>
-    <script src="assets/js/events.js?v=assignment-files-v1" defer></script>
+    <script src="assets/js/events.js?v=exam-preparation-v2" defer></script>
     <script src="assets/js/navigation.js?v=nav-b7494ee" defer></script>
 </body>
 </html>

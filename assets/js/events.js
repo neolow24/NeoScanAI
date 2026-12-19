@@ -93,6 +93,7 @@ const uiActions = Object.freeze({
     'select-library-item': (event, element) => selectLibraryItem(element.dataset.docId),
     'set-share-url-mode-analysis': () => setShareUrlMode('analysis'),
     'set-share-url-mode-site': () => setShareUrlMode('site'),
+    'start-prepared-exam': () => startPreparedExam(),
     'start-student-defense': () => startStudentDefense(),
     'submit-student-work': () => submitStudentWork(false),
     'switch-auth-view-forgot': () => switchAuthView('forgot'),

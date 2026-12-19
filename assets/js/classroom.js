@@ -14,6 +14,7 @@ const classroomState = {
     timerInterval: null,
     secondsLeft: 0,
     examLocked: false,
+    preparingExam: false,
     examFinished: false,
     examBypass: false,
     inStudentMode: false
@@ -447,6 +448,7 @@ function resetStudentSessionUI({ preserveRoomCodeInput = false } = {}) {
     classroomState.secondsLeft = 0;
     classroomState.examFinished = false;
     classroomState.examLocked = false;
+    classroomState.preparingExam = false;
     classroomState.examBypass = false;
 
     const codeEl = document.getElementById('stu-code-input');
@@ -502,6 +504,8 @@ function resetStudentSessionUI({ preserveRoomCodeInput = false } = {}) {
     document.getElementById('stu-step-2')?.classList.add('hidden');
     document.getElementById('stu-step-3')?.classList.add('hidden');
     document.getElementById('stu-work-area')?.classList.add('hidden');
+    document.getElementById('stu-exam-preparation')?.classList.add('hidden');
+    document.getElementById('stu-answer-area')?.classList.add('hidden');
     document.getElementById('stu-task-card')?.classList.add('hidden');
     document.getElementById('stu-room-info')?.classList.add('hidden');
     document.getElementById('stu-defense-note')?.classList.add('hidden');
@@ -649,7 +653,8 @@ async function verifyStudentRoomCode() {
 
         classroomState.studentRoom = data;
         classroomState.examAccessToken = accessToken;
-        classroomState.examLocked = data.strict_exam;
+        classroomState.preparingExam = data.strict_exam && roomTaskFiles(data).length > 0;
+        classroomState.examLocked = data.strict_exam && !classroomState.preparingExam;
         const taskCard = document.getElementById('stu-task-card');
         const taskText = document.getElementById('stu-task-text');
         const taskImgWrap = document.getElementById('stu-task-image-wrap');
@@ -664,8 +669,7 @@ async function verifyStudentRoomCode() {
             taskImgWrap.classList.toggle('hidden', !taskImgUrl);
         }
         const taskFiles = roomTaskFiles(data);
-        document.getElementById('stu-task-files').innerHTML = taskFileRows(data,'student');
-        document.getElementById('stu-task-files-warning').classList.toggle('hidden', !(data.strict_exam && taskFiles.length));
+        renderStudentExamPreparation();
         if (taskCard) {
             taskCard.classList.toggle('hidden', !(taskDesc || taskImgUrl || taskFiles.length));
         }
@@ -675,11 +679,8 @@ async function verifyStudentRoomCode() {
             codeEl.value = '';
         }
         document.getElementById('stu-work-area')?.classList.remove('hidden');
-        const defenseNote = document.getElementById('stu-defense-note');
-        defenseNote.classList.toggle('hidden', !data.strict_exam);
-
         lucide.createIcons();
-        if (data.strict_exam && document.hidden) void reportExamLeave();
+        if (classroomState.examLocked && document.hidden) void reportExamLeave();
     } finally {
         if (checkBtn && assignmentSnapshotCurrent(lookupSnapshot)) {
             checkBtn.disabled = false;
@@ -688,9 +689,38 @@ async function verifyStudentRoomCode() {
     }
 }
 
+// Preparation never exposes the answer editor before the student explicitly starts.
+function renderStudentExamPreparation() {
+    const room = classroomState.studentRoom;
+    if (!room) return;
+    const preparing = classroomState.preparingExam;
+    document.getElementById('stu-exam-preparation').classList.toggle('hidden', !preparing);
+    document.getElementById('stu-answer-area').classList.toggle('hidden', preparing);
+    document.getElementById('stu-defense-note').classList.toggle('hidden', !room.strict_exam || preparing);
+    document.getElementById('stu-task-files').innerHTML = taskFileRows(room,'student');
+    const warning = document.getElementById('stu-task-files-warning');
+    warning.classList.toggle('hidden', !(room.strict_exam && roomTaskFiles(room).length));
+    warning.textContent = preparing
+        ? 'Скачайте нужные оригиналы или проверьте материалы до начала. После старта не покидайте вкладку. Для точного отображения рекомендуем PDF.'
+        : 'Экзамен начался. Просматривайте материалы здесь. Скачивание и открытие внешних приложений после старта не допускается. Word и Excel отображаются упрощённо.';
+    lucide.createIcons();
+}
+
+function startPreparedExam() {
+    if (!classroomState.inStudentMode || !classroomState.studentRoom?.strict_exam ||
+        !classroomState.preparingExam || classroomState.examFinished || classroomState.examLocked) return;
+    if (document.hidden || !classroomState.examAccessToken) return showToast('Вернитесь на страницу и проверьте вход в аккаунт.', 'warning');
+    if (studentTaskFilePending()) return showToast('Дождитесь завершения загрузки или просмотра файла.', 'info');
+    closeTaskFilePreview();
+    classroomState.preparingExam = false;
+    classroomState.examLocked = true;
+    renderStudentExamPreparation();
+    document.getElementById('stu-name')?.focus();
+}
+
 // База начинает или восстанавливает попытку с тем же дедлайном.
 async function startStudentDefense() {
-    if (classroomState.examFinished) return;
+    if (classroomState.examFinished || classroomState.preparingExam) return;
     if (!classroomState.studentRoom) {
         return showToast('Сначала введите и проверьте код комнаты', 'warning');
     }
