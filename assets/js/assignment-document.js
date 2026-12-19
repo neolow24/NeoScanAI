@@ -4,7 +4,7 @@
     const parentOrigin=new URL(location.href).origin;
     const root=document.getElementById('word-document');
     const status=document.getElementById('word-status');
-    let started=false;
+    let started=false, readyTimer=null;
     const send=type=>window.parent.postMessage({type},parentOrigin);
     const fail=()=>{status.textContent='Не удалось открыть Word. Попросите преподавателя предоставить PDF.';send('neoscan-document-error');};
     document.addEventListener('click',event=>{if(event.target.closest?.('a'))event.preventDefault();},true);
@@ -19,6 +19,7 @@
     window.addEventListener('message',async event=>{
         if(event.source!==window.parent || event.origin!==parentOrigin || event.data?.type!=='neoscan-document-render' || started)return;
         started=true;
+        clearInterval(readyTimer);
         const bytes=event.data.bytes;
         if(!(bytes instanceof ArrayBuffer)||bytes.byteLength<1||bytes.byteLength>10485760||!window.JSZip||!window.docx){fail();return;}
         try {
@@ -49,5 +50,5 @@
             send('neoscan-document-rendered');
         } catch {fail();}
     });
-    if(!window.JSZip||!window.docx)fail();else send('neoscan-document-ready');
+    if(!window.JSZip||!window.docx)fail();else {send('neoscan-document-ready');readyTimer=setInterval(()=>{if(!started)send('neoscan-document-ready');},500);}
 })();

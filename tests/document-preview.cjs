@@ -4,12 +4,17 @@ const script=fs.readFileSync(path.join(root,'assets/js/assignment-files.js'),'ut
 test('Word renderer sandbox, CSP and pinned dependencies',()=>{
  const raw=fs.readFileSync(path.join(root,'assets/assignment-document.html'),'utf8'), source=fs.readFileSync(path.join(root,'assets/js/assignment-document.js'),'utf8');
  assert.match(raw,/connect-src 'none'/);assert.match(raw,/frame-src 'none'/);
- assert.match(raw,/docx-preview@0\.4\.1/);assert.match(raw,/jszip@3\.10\.1/);
- assert.equal((raw.match(/integrity="sha384-/g)||[]).length,2);
+ assert.match(raw,/docx-preview 0\.4\.1/);assert.match(raw,/JSZip 3\.10\.1/);
+ assert.equal((raw.match(/'sha256-/g)||[]).length,3);
+ assert.doesNotMatch(raw,/<script[^>]+src=/i);
+ const scripts=[...raw.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
+ assert.equal(scripts.length,3);
+ for(const x of scripts)assert.ok(raw.includes("'sha256-"+require('node:crypto').createHash('sha256').update(x).digest('base64')+"'"));
+ assert.equal(scripts[2],source);
  assert.match(source,/renderAltChunks:false/);assert.match(source,/event\.source!==window\.parent/);
  assert.match(source,/event\.origin!==parentOrigin/);assert.match(source,/removeAttribute\('href'\)/);
 });
-test('parent transfers bytes only to the sandboxed frame and accepts only its opaque origin',async()=>{
+test('parent sends bytes only to the sandboxed frame and accepts only its opaque origin',async()=>{
  const listeners=new Map(),messages=[],nodes=[];
  const frameWindow={postMessage:(...a)=>messages.push(a)};
  const make=tag=>({tag,attrs:{},setAttribute(k,v){this.attrs[k]=v},remove(){this.removed=true},contentWindow:tag==='iframe'?frameWindow:null});

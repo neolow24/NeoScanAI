@@ -154,7 +154,9 @@ async function showTaskFilePreview(f,blob,stillCurrent) {
         if(generation!==taskPreviewGeneration || !stillCurrent())return;
         content.classList.add('task-document-surface');
         if(f.mime===TASK_FILE_TYPES.docx) {
-            await renderAssignmentWord(bytes,content,dialog,()=>generation===taskPreviewGeneration && stillCurrent());
+            const current=()=>generation===taskPreviewGeneration && stillCurrent();
+            try { await renderAssignmentWord(bytes,content,dialog,current); }
+            catch { if(current())await renderAssignmentWordFallback(bytes,content,dialog,current); }
         } else {
             if(!window.XLSX)throw Error('Excel недоступен');
             const book=window.XLSX.read(bytes,{type:'array',sheetRows:201,cellFormula:false,cellHTML:false});
@@ -184,6 +186,7 @@ function renderAssignmentWord(bytes,content,dialog,stillCurrent) {
         status.className='assignment-preview-status';
         status.textContent='Открываем документ…';
         let done=false, sent=false;
+        let timer;
         const cleanup=()=>{window.removeEventListener('message',onMessage);clearTimeout(timer);if(taskDocumentCancel===cancel)taskDocumentCancel=null;};
         const finish=(error)=>{if(done)return;done=true;cleanup();if(error){frame.remove();status.textContent='Не удалось открыть Word. Попросите преподавателя предоставить PDF.';reject(error);}else resolve();};
         const cancel=()=>finish();
@@ -191,20 +194,64 @@ function renderAssignmentWord(bytes,content,dialog,stillCurrent) {
             if(event.source!==frame.contentWindow || event.origin!=='null' || !event.data || !stillCurrent())return;
             if(event.data.type==='neoscan-document-ready' && !sent) {
                 sent=true;
-                frame.contentWindow.postMessage({type:'neoscan-document-render',bytes},'*',[bytes]);
+                clearTimeout(timer);
+                timer=setTimeout(()=>finish(Error('Время отображения Word истекло')),20000);
+                status.textContent='Отображаем страницы документа…';
+                try { frame.contentWindow.postMessage({type:'neoscan-document-render',bytes},'*'); } catch(error) {finish(error);}
             } else if(event.data.type==='neoscan-document-rendered' && sent) {
                 status.remove();finish();
             } else if(event.data.type==='neoscan-document-error') {
                 finish(Error('Не удалось отобразить документ Word'));
             }
         };
-        const timer=setTimeout(()=>finish(Error('Время ожидания Word истекло')),30000);
+        timer=setTimeout(()=>finish(Error('Просмотрщик Word не запустился')),7000);
         taskDocumentCancel=cancel;
         window.addEventListener('message',onMessage);
-        frame.src='assets/assignment-document.html?v=1';
+        frame.src='assets/assignment-document.html?v=2';
         content.append(status,frame);
         dialog.showModal();
     });
+}
+
+// Fallback is rendered only from an inert HTML template with an explicit tag whitelist.
+// No source attributes, links, styles or remote images are copied to the page.
+async function renderAssignmentWordFallback(bytes,content,dialog,stillCurrent) {
+    const status=document.createElement('p');status.className='assignment-preview-status';status.textContent='Открываем совместимый просмотр Word…';
+    content.replaceChildren(status);
+    if(!dialog.open)dialog.showModal();
+    if(!window.mammoth?.convertToHtml){status.textContent='Не удалось открыть Word. Попросите преподавателя предоставить PDF.';return;}
+    const timeout=new Promise((_,reject)=>{const id=setTimeout(()=>reject(Error('Word timeout')),10000);status._cancelTimer=()=>clearTimeout(id);});
+    try {
+        const result=await Promise.race([window.mammoth.convertToHtml({arrayBuffer:bytes},{includeEmbeddedStyleMap:false,externalFileAccess:false}),timeout]);
+        if(!stillCurrent())return;
+        const template=document.createElement('template');template.innerHTML=result.value;
+        const page=document.createElement('article');page.className='assignment-word-fallback';
+        const safe=new Set(['P','H1','H2','H3','H4','H5','H6','B','STRONG','I','EM','U','S','DEL','SUB','SUP','BR','HR','UL','OL','LI','TABLE','THEAD','TBODY','TFOOT','TR','TH','TD','BLOCKQUOTE','PRE','CODE','SPAN','DIV','IMG']);
+        const drop=new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','LINK','META','BASE','FORM','SVG','MATH','TEMPLATE']);
+        let count=0;
+        function copy(node,dest,depth=0){
+            if(++count>25000||depth>80)return;
+            if(node.nodeType===3){dest.appendChild(document.createTextNode(node.textContent));return;}
+            if(node.nodeType!==1||drop.has(node.tagName))return;
+            if(node.tagName==='IMG'){
+                const src=node.getAttribute('src')||'';
+                if(src.length<14000000 && /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(src)){
+                    const img=document.createElement('img');img.src=src;img.alt=node.getAttribute('alt')||'';dest.appendChild(img);
+                }
+                return;
+            }
+            const next=safe.has(node.tagName)?document.createElement(node.tagName.toLowerCase()):dest;
+            if(next!==dest){
+                if(['TD','TH'].includes(node.tagName))for(const attr of ['colspan','rowspan']){const n=Number(node.getAttribute(attr));if(Number.isInteger(n)&&n>=1&&n<=100)next.setAttribute(attr,String(n));}
+                dest.appendChild(next);
+            }
+            for(const child of node.childNodes)copy(child,next,depth+1);
+        }
+        for(const child of template.content.childNodes)copy(child,page);
+        status.textContent='Совместимый просмотр: оформление может немного отличаться от оригинала.';
+        content.replaceChildren(status,page);
+    } catch {if(stillCurrent())status.textContent='Не удалось открыть Word. Попросите преподавателя предоставить PDF.';}
+    finally {status._cancelTimer?.();}
 }
 
 function renderAssignmentWorkbook(book,content) {
