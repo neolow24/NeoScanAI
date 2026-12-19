@@ -138,6 +138,7 @@ function updateAuthHeaderUI() {
     const btn = document.getElementById('header-auth-btn');
     const label = document.getElementById('header-auth-label');
     if (!btn || !label) return;
+    btn.title = 'Личный кабинет';
 
     if (currentUser) {
         const name = currentProfile?.full_name || currentUser.user_metadata?.full_name || currentUser.email.split('@')[0];
@@ -149,7 +150,7 @@ function updateAuthHeaderUI() {
     }
 }
 
-async function openAccountEntry() {
+async function openAccountEntry(sectionId = null) {
     if (!sb) {
         showToast('Укажите SUPABASE_URL и SUPABASE_PUBLISHABLE_KEY в assets/js/supabase-client.js', 'warning');
         return;
@@ -185,6 +186,9 @@ async function openAccountEntry() {
     updateCreditsUI();
     cabinet.classList.remove('hidden');
     lucide.createIcons();
+    const section = sectionId && document.getElementById(sectionId);
+    if (section && !section.classList.contains('hidden')) section.scrollIntoView({ block: 'nearest' });
+    else if (sectionId === 'cab-teacher-section') showToast('Классы доступны преподавателям', 'info');
 
     if (isTeacher) await loadTeacherRooms();
     if (isAdmin && currentUser?.id === userId) await loadAdminUsers();
