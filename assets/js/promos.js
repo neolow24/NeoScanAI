@@ -84,7 +84,7 @@ async function redeemCreditPromo(event) {
     const form = event.target;
     const button = form.querySelector('button[type="submit"]');
     if (button.disabled || !currentUser || accountSwitchPending) return;
-    const snap=accountSnapshot();
+    const snap=accountSnapshot(),creditOp=beginCreditOperation(snap);
     button.disabled = true;
     try {
         const { data, error } = await sb.rpc('redeem_credit_promo', { p_code: form.elements.code.value });
@@ -94,9 +94,9 @@ async function redeemCreditPromo(event) {
             return;
         }
         form.reset();
-        applySessionCredits(snap,data.credits);
+        applySessionCredits(snap,data.credits,creditOp);
         showToast(`Начислено: +${data.added} кредитов`, 'success');
-    } finally {
-        button.disabled = false;
+    } catch{if(accountSnapshotCurrent(snap)){markCreditReconcile(snap);showToast('Не удалось применить промокод','warning');}}finally {
+        finishCreditOperation(creditOp);button.disabled = false;
     }
 }

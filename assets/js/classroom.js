@@ -1,13 +1,22 @@
 // =========================================================================
 const ASSIGNMENT_IMAGES_BUCKET = 'assignment-images';
-let studentRoomLookupGeneration = 0,teacherSubmissionGeneration=0;
+let studentRoomLookupGeneration = 0,teacherSubmissionGeneration=0,teacherListGeneration=0;
+let studentStartOperation=null,studentSubmitOperation=null,studentLeaveOperation=null;
+function studentOperationSnapshot(){
+    return {account:typeof accountSnapshot==='function'?accountSnapshot():assignmentSnapshot(),generation:studentRoomLookupGeneration,room:classroomState.studentRoom,exam:classroomState.examSessionId};
+}
+function studentOperationCurrent(s,checkExam=false){
+    return (typeof accountSnapshotCurrent==='function'?accountSnapshotCurrent(s.account):assignmentSnapshotCurrent(s.account))&&s.generation===studentRoomLookupGeneration&&classroomState.inStudentMode&&s.room===classroomState.studentRoom&&(!checkExam||s.exam===classroomState.examSessionId);
+}
+function studentEntryAllowed(){return (typeof accountSwitchPending==='undefined'||!accountSwitchPending)&&!!currentUser&&classroomState.inStudentMode&&!!classroomState.studentRoom;}
 function teacherCurrent(s){return privilegedSnapshotCurrent(s)&&currentProfile?.role==='Преподаватель';}
 function clearTeacherSubmissionDetails(){
-    teacherSubmissionGeneration++;
+    teacherSubmissionGeneration++;teacherListGeneration++;
+    if(typeof memoryAnalysisCache!=='undefined')memoryAnalysisCache.clear();
     const dialog=document.getElementById('submission-dialog');if(dialog?.open)dialog.close();
     for(const id of ['submission-dialog-title','submission-dialog-work','submission-dialog-answers']){const el=document.getElementById(id);if(el)el.textContent='';}
     if(typeof closeTaskImageLightbox==='function')closeTaskImageLightbox();
-    if(typeof state!=='undefined'&&state.currentDocName==='Работа из комнаты'&&typeof resetPrivateWorkspace==='function')resetPrivateWorkspace({preserveAccount:true});
+    if(typeof state!=='undefined'&&(state.teacherDerived||state.currentDocName==='Работа из комнаты')&&typeof resetPrivateWorkspace==='function')resetPrivateWorkspace({preserveAccount:true});
 }
 
 const classroomState = {
@@ -113,6 +122,7 @@ async function createAssignmentRoom(e) {
 async function loadTeacherRooms() {
     if (!sb || !currentUser || currentProfile?.role!=='Преподаватель'||(typeof accountSwitchPending!=='undefined'&&accountSwitchPending)) return;
     const userId = currentUser.id;
+    const generation=++teacherListGeneration;
     const fileSnapshot = assignmentSnapshot();
     const listEl = document.getElementById('teacher-rooms-list');
     const { data, error } = await sb
@@ -122,7 +132,7 @@ async function loadTeacherRooms() {
         .is('archived_at', null)
         .order('created_at', { ascending: false });
 
-    if (!assignmentSnapshotCurrent(fileSnapshot) || currentProfile?.role !== "Преподаватель") return;
+    if (generation!==teacherListGeneration||!assignmentSnapshotCurrent(fileSnapshot) || currentProfile?.role !== "Преподаватель") return;
     if (error) {
         listEl.innerHTML = `<div class="text-rose-600 text-[11px]">Ошибка загрузки: ${escapeHtml(error.message)}</div>`;
         return;
@@ -167,6 +177,7 @@ async function loadTeacherRooms() {
 async function archiveRoom(id) {
     const snap=privilegedSnapshot();if(!teacherCurrent(snap))return;
     if (!confirm('Убрать комнату из истории и закрыть вход? Сданные работы сохранятся в базе.')) return;
+    teacherListGeneration++;
     const { data, error } = await sb.rpc('archive_room', { p_room: id });
     if(!teacherCurrent(snap))return;
     if (error || !data) return showToast('Не удалось убрать комнату из истории', 'warning');
@@ -186,6 +197,7 @@ function submissionStatus(submission) {
 
 async function toggleRoom(id, open) {
     const snap=privilegedSnapshot();if(!teacherCurrent(snap))return;
+    teacherListGeneration++;
     const { error } = await sb.from('assignments').update({ is_open: open }).eq('id', id).eq('teacher_id',snap.uid);
     if(!teacherCurrent(snap))return;
     if (error) return showToast(error.message, 'warning');
@@ -193,9 +205,10 @@ async function toggleRoom(id, open) {
 }
 
 async function copyRoomLink(code) {
+    const snap=privilegedSnapshot(),valid=()=>teacherCurrent(snap);if(!valid())return;
     const url = `${getBaseSiteUrl()}?room=${encodeURIComponent(code)}`;
-    const ok = await reliableCopy(url);
-    showToast(ok ? `Ссылка скопирована: ?room=${code}` : url, ok ? 'success' : 'info');
+    const ok = await reliableCopy(url,valid);
+    if(valid())showToast(ok ? `Ссылка скопирована: ?room=${code}` : url, ok ? 'success' : 'info');
 }
 
 async function loadRoomSubmissions(roomId, title, code) {
@@ -265,7 +278,7 @@ function analyzeCurrentSubmission() {
     if(!teacherCurrent(privilegedSnapshot()))return;
     const dialog = document.getElementById('submission-dialog');
     state.currentDocId = null;
-    state.currentDocName = 'Работа из комнаты';
+    newWorkspaceDocument();state.teacherDerived=true;state.currentDocName = 'Работа из комнаты';
     document.getElementById('source-input').value = document.getElementById('submission-dialog-work').textContent;
     dialog.close();
     document.getElementById('current-doc-name').textContent = state.currentDocName;
@@ -456,7 +469,7 @@ async function exportAllTeacherRoomsExcel() {
 // --- РЕЖИМ СДАЧИ СТУДЕНТОМ (ЧИСТЫЙ UX-ПОТОК + СЕРВЕРНАЯ ПРОВЕРКА) ---
 function resetStudentSessionUI({ preserveRoomCodeInput = false } = {}) {
     stopStudentTimer();
-    studentRoomLookupGeneration++;
+    studentRoomLookupGeneration++;studentStartOperation=null;studentSubmitOperation=null;studentLeaveOperation=null;classroomState.submitting=false;
     classroomState.roomAwaitingLoginCode = null;
     const checkRoomButton = document.getElementById('stu-check-room-btn');
     if(checkRoomButton){checkRoomButton.disabled=false;checkRoomButton.textContent='Проверить код';}
@@ -510,6 +523,8 @@ function resetStudentSessionUI({ preserveRoomCodeInput = false } = {}) {
 
     const summaryEl = document.getElementById('stu-result-summary');
     if (summaryEl) summaryEl.textContent = '';
+    const resultTitle=document.getElementById('stu-result-title');if(resultTitle)resultTitle.textContent='';
+    for(const id of ['stu-room-info-text','stu-room-time-text','stu-timer-badge']){const el=document.getElementById(id);if(el)el.textContent='';}
 
     const startBtn = document.getElementById('stu-start-defense-btn');
     if (startBtn) {
@@ -632,6 +647,7 @@ function resumeStudentRoomAfterLogin() {
 
 // Поиск комнаты СТРОГО через безопасную RPC-функцию get_room_by_code (RLS запрещает SELECT * FROM assignments)
 async function verifyStudentRoomCode() {
+    if(typeof accountSwitchPending!=='undefined'&&accountSwitchPending)return;
     if (!sb) return showToast('Supabase не подключен', 'warning');
     const codeInput = document.getElementById('stu-room-code');
     const checkBtn = document.getElementById('stu-check-room-btn');
@@ -641,7 +657,7 @@ async function verifyStudentRoomCode() {
     if (checkBtn?.disabled || classroomState.examLocked || !classroomState.inStudentMode) return;
     resetStudentSessionUI({ preserveRoomCodeInput: true });
     const requestId=studentRoomLookupGeneration;
-    const requestCurrent=()=>requestId===studentRoomLookupGeneration && classroomState.inStudentMode && codeInput.value===code;
+    const requestCurrent=()=> (typeof accountSwitchPending==='undefined'||!accountSwitchPending)&&requestId===studentRoomLookupGeneration && classroomState.inStudentMode && codeInput.value===code;
     if(checkBtn){checkBtn.disabled=true;checkBtn.textContent='Проверка...';}
     try {
         // The editor can open a shared room before the DOMContentLoaded auth handler runs.
@@ -740,6 +756,7 @@ function renderStudentExamPreparation() {
 }
 
 function startPreparedExam() {
+    if(typeof accountSwitchPending!=='undefined'&&accountSwitchPending)return;
     if (!classroomState.inStudentMode || !classroomState.studentRoom?.strict_exam ||
         !classroomState.preparingExam || classroomState.examFinished || classroomState.examLocked) return;
     if (document.hidden || !classroomState.examAccessToken) return showToast('Вернитесь на страницу и проверьте вход в аккаунт.', 'warning');
@@ -753,6 +770,7 @@ function startPreparedExam() {
 
 // База начинает или восстанавливает попытку с тем же дедлайном.
 async function startStudentDefense() {
+    if(!studentEntryAllowed()||studentStartOperation)return;
     if (classroomState.examFinished || classroomState.preparingExam) return;
     if (!classroomState.studentRoom) {
         return showToast('Сначала введите и проверьте код комнаты', 'warning');
@@ -768,6 +786,8 @@ async function startStudentDefense() {
     const roomId = classroomState.studentRoom.id;
     const startBtn = document.getElementById('stu-start-defense-btn');
     if (startBtn?.disabled) return;
+    const snap=studentOperationSnapshot(),op={};studentStartOperation=op;
+    const valid=()=>studentStartOperation===op&&studentOperationCurrent(snap);
     if (startBtn) {
         startBtn.disabled = true;
         startBtn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Подготовка вопросов на сервере...</span>';
@@ -778,6 +798,7 @@ async function startStudentDefense() {
         const { data, error } = await sb.rpc('start_defense', {
             p_room: roomId, p_name: name, p_group: group, p_work: code
         });
+        if(!valid())return;
         if (error || !data?.session_id) throw new Error(error?.message || 'Не удалось начать защиту');
         if (classroomState.studentRoom?.id !== roomId || classroomState.examLeavePending || classroomState.examFinished) return;
         if (data.submitted) {
@@ -812,7 +833,9 @@ async function startStudentDefense() {
         timerBadge.classList.remove('hidden');
         updateStudentTimerBadge();
 
+        const timerSnap=studentOperationSnapshot();
         classroomState.timerInterval = setInterval(() => {
+            if(!studentOperationCurrent(timerSnap,true))return;
             classroomState.secondsLeft = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
             updateStudentTimerBadge();
             if (classroomState.secondsLeft <= 0) {
@@ -821,13 +844,14 @@ async function startStudentDefense() {
             }
         }, 1000);
     } catch (err) {
+        if(!valid())return;
         showToast(`Не удалось начать защиту: ${err.message}`, 'warning');
         if (startBtn) {
             startBtn.disabled = false;
             startBtn.innerHTML = '<i data-lucide="play" class="w-4 h-4"></i><span>Перейти к защите (3 вопроса на время)</span>';
             lucide.createIcons();
         }
-    }
+    } finally {if(studentStartOperation===op)studentStartOperation=null;}
 }
 
 function updateStudentTimerBadge() {
@@ -844,9 +868,12 @@ function stopStudentTimer() {
 }
 
 async function submitStudentWork() {
+    if(!studentEntryAllowed())return;
     if (classroomState.examLeavePending) return reportExamLeave();
     if (!classroomState.examSessionId || classroomState.submitting || classroomState.examFinished) return;
     classroomState.submitting = true;
+    const snap=studentOperationSnapshot(),op={};studentSubmitOperation=op;
+    const valid=()=>studentSubmitOperation===op&&studentOperationCurrent(snap,true);
     stopStudentTimer();
     const sessionId = classroomState.examSessionId;
     classroomState.pendingAnswers ??= classroomState.studentQuestions.map((_, index) =>
@@ -867,7 +894,7 @@ async function submitStudentWork() {
         const { data, error } = await sb.rpc('submit_exam', {
             p_session: sessionId, p_answers: classroomState.pendingAnswers
         });
-        if (classroomState.examSessionId !== sessionId) return;
+        if (!valid()) return;
         if (error || !data?.success) throw new Error(error?.message || 'Сервер не подтвердил отправку');
         classroomState.examFinished = true;
         classroomState.examLocked = false;
@@ -876,22 +903,26 @@ async function submitStudentWork() {
             ? 'Работа сохранена. Ответы поступили после дедлайна, преподаватель увидит отметку.'
             : 'Работа и ответы переданы преподавателю для просмотра.';
     } catch (error) {
+        if(!valid())return;
         title.textContent = 'Работа пока не отправлена';
         summary.textContent = error.message;
         retry.classList.remove('hidden');
     } finally {
-        classroomState.submitting = false;
+        if(studentSubmitOperation===op){studentSubmitOperation=null;if(studentOperationCurrent(snap,true))classroomState.submitting=false;}
     }
 }
 
 function activeStrictRoom() {
-    return classroomState.studentRoom?.strict_exam && classroomState.examLocked &&
+    return (typeof accountSwitchPending==='undefined'||!accountSwitchPending) && classroomState.studentRoom?.strict_exam && classroomState.examLocked &&
         !classroomState.examFinished && !classroomState.submitting && !classroomState.examBypass && classroomState.studentRoom.id;
 }
 
 async function reportExamLeave() {
+    if(!studentEntryAllowed()||studentLeaveOperation)return;
     const roomId = activeStrictRoom();
     if (!roomId || classroomState.examLeavePending === 'sending') return;
+    const snap=studentOperationSnapshot(),op={};studentLeaveOperation=op;
+    const valid=()=>studentLeaveOperation===op&&studentOperationCurrent(snap);
     classroomState.examLeavePending = 'sending';
     stopStudentTimer();
     document.getElementById('stu-step-1').classList.add('hidden');
@@ -906,7 +937,7 @@ async function reportExamLeave() {
     retry.classList.add('hidden');
     try {
         const { data, error } = await sb.rpc('fail_exam_room_on_leave', { p_room: roomId });
-        if (classroomState.studentRoom?.id !== roomId) return;
+        if (!valid()) return;
         if (error || !data) throw new Error(error?.message || 'Запись об экзамене уже завершена');
         classroomState.examFinished = true;
         classroomState.examLocked = false;
@@ -914,12 +945,12 @@ async function reportExamLeave() {
         title.textContent = 'Экзамен провален';
         summary.textContent = 'Выход из вкладки зафиксирован. Преподаватель увидит отметку.';
     } catch (error) {
-        if (classroomState.studentRoom?.id !== roomId) return;
+        if (!valid()) return;
         classroomState.examLeavePending = 'retry';
         title.textContent = 'Выход пока не зафиксирован';
         summary.textContent = error.message;
         retry.classList.remove('hidden');
-    }
+    } finally {if(studentLeaveOperation===op)studentLeaveOperation=null;}
 }
 
 function examBypassMatch(text) {

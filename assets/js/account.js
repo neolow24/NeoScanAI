@@ -15,21 +15,60 @@ function queueLibraryMutation(snap,operation){
     return task.finally(()=>endLibraryMutation(marker));
 }
 const accountRequestControllers=new Set();
+let creditOperationSerial=0,latestCreditOperation=0,creditReconcileNeeded=false,creditReconcileScheduled=false;
+const creditOperations=new Set();
+function beginCreditOperation(snap){
+    const op={snap,id:++creditOperationSerial};
+    if(accountSnapshotCurrent(snap)){
+        if(creditOperations.size)creditReconcileNeeded=true;
+        creditOperations.add(op);creditRevision++;
+    }
+    return op;
+}
+function scheduleCreditReconcile(snap){
+    if(!accountSnapshotCurrent(snap)||creditOperations.size||creditReconcileScheduled||!creditReconcileNeeded)return;
+    creditReconcileScheduled=true;
+    setTimeout(()=>{
+        if(!accountSnapshotCurrent(snap))return;
+        creditReconcileScheduled=false;
+        if(creditOperations.size)return;
+        creditReconcileNeeded=false;
+        void loadUserProfile().then(profile=>{if(!profile&&accountSnapshotCurrent(snap))creditReconcileNeeded=true;}).catch(()=>{if(accountSnapshotCurrent(snap))creditReconcileNeeded=true;});
+    },0);
+}
+function finishCreditOperation(op){
+    if(!op||!creditOperations.delete(op))return;
+    creditRevision++;scheduleCreditReconcile(op.snap);
+}
+function markCreditReconcile(snap){if(accountSnapshotCurrent(snap)){creditReconcileNeeded=true;scheduleCreditReconcile(snap);}}
+let authEntryRequest=null;
+function beginAuthEntry(email){
+    if(accountSwitchPending||authEntryRequest||recoveryIntent)return null;
+    const request={email:email.toLowerCase(),generation:authFormGeneration,snap:workspaceSnapshot(),accepted:null};
+    authEntryRequest=request;return request;
+}
+function authEntryCurrent(request,session){
+    if(authEntryRequest!==request||accountSwitchPending||recoveryIntent||request.generation!==authFormGeneration)return false;
+    if(request.accepted)return !!session&&accountSessionKey(session)===request.accepted&&accountIdentity===request.accepted&&session.user?.id===currentUser?.id;
+    return workspaceSnapshotCurrent(request.snap);
+}
 function workspaceSnapshot(){return accountSnapshot();}
 function workspaceSnapshotCurrent(s){return !accountSwitchPending&&currentUser?.id===s.uid&&accountSessionGeneration===s.generation&&accountIdentity===s.identity;}
 function requireWorkspace(s){if(!workspaceSnapshotCurrent(s))throw Object.assign(new Error('Сессия изменилась'),{name:'SessionChangedError'});}
 function requireSession(s,session){requireWorkspace(s);if(!s.uid||!s.identity||session?.user?.id!==s.uid||accountSessionKey(session)!==s.identity||!session.access_token)throw new Error('Сессия не подтверждена');}
 function trackAccountRequest(controller){accountRequestControllers.add(controller);return controller;}
 function clearWorkspaceData(){
-    authFormGeneration++;passwordChangePending=null;forgotRequest=null;creditRevision++;libraryRevision++;libraryReadGeneration++;libraryPendingMutations.clear();libraryMutationQueue=Promise.resolve();
+    authFormGeneration++;authEntryRequest=null;passwordChangePending=null;forgotRequest=null;creditRevision++;creditOperations.clear();latestCreditOperation=0;creditReconcileNeeded=false;creditReconcileScheduled=false;libraryRevision++;libraryReadGeneration++;libraryPendingMutations.clear();libraryMutationQueue=Promise.resolve();
     const forgot=document.getElementById("forgot-submit-btn");if(forgot)forgot.disabled=false;
     for(const c of accountRequestControllers)c.abort();accountRequestControllers.clear();
     if(typeof resetPrivateWorkspace==='function')resetPrivateWorkspace();
     for(const id of ['login-password','reg-password','login-email','reg-email','reg-name','forgot-email','room-create-title','room-create-task','cab-name','cab-meta']){const el=document.getElementById(id);if(el){el.value='';if(id.startsWith('cab-'))el.textContent='';}}
     if(typeof invalidateAssignmentFileSession==='function')invalidateAssignmentFileSession();
 }
-function applySessionCredits(s,credits){
+function applySessionCredits(s,credits,op=null){
     if(!accountSnapshotCurrent(s)||!Number.isFinite(credits))return false;
+    if(op&&op.id<latestCreditOperation){markCreditReconcile(s);return false;}
+    if(op)latestCreditOperation=op.id;
     creditRevision++;
     if(!currentProfile)currentProfile={user_id:s.uid};
     currentProfile.credits=credits;updateCreditsUI();return true;
@@ -55,6 +94,7 @@ function clearPrivilegedAccess({admin=true,owner=true,teacher=false}={}){
     if(teacher&&typeof classroomState!=='undefined'){
         classroomState.teacherRooms=[];classroomState.activeRoomId=null;classroomState.activeRoomMeta=null;classroomState.activeSubmissions=[];
         if(typeof clearTeacherSubmissionDetails==='function')clearTeacherSubmissionDetails();
+        for(const id of ['room-create-title','room-create-task']){const el=document.getElementById(id);if(el)el.value='';}
         for(const id of ['teacher-rooms-list','teacher-submissions-tbody','teacher-submissions-title','teacher-submissions-count']){const el=document.getElementById(id);if(el)el.textContent='';}
         document.getElementById('teacher-submissions-panel')?.classList?.add('hidden');
     }
@@ -119,7 +159,10 @@ async function initAuth() {
         const nextUserId=session?.user?.id||null;
         const identityChanged=prevUserId!==nextUserId || accountIdentity!==nextIdentity;
         if(identityChanged){
+            const entry=authEntryRequest;
+            const expectedEntry=entry&&!entry.accepted&&entry.generation===authFormGeneration&&event==='SIGNED_IN'&&nextIdentity&&session.user?.email?.toLowerCase()===entry.email;
             accountSessionGeneration++;profileLoadGeneration++;clearWorkspaceData();
+            if(expectedEntry){entry.accepted=nextIdentity;entry.generation=authFormGeneration;authEntryRequest=entry;}
             // Preserve the freshly received recovery event; never preserve a stale form.
             const incomingRecovery=!!nextUserId&&!!nextIdentity&&(event==='PASSWORD_RECOVERY'||(typeof pendingRecoverySession!=='undefined'&&pendingRecoverySession===nextIdentity));
             clearRecoveryIntent();
@@ -190,7 +233,7 @@ async function initAuth() {
     }
 }
 window.addEventListener('DOMContentLoaded', initAuth);
-window.addEventListener('focus',()=>{if(currentUser&&!accountSwitchPending&&(currentProfile?.is_admin||currentProfile?.is_super_admin||currentProfile?.role==='Преподаватель'))void loadUserProfile().catch(()=>{});});
+window.addEventListener('focus',()=>{if(currentUser&&!accountSwitchPending&&(currentProfile?.is_admin||currentProfile?.is_super_admin||currentProfile?.role==='Преподаватель'||creditReconcileNeeded))void loadUserProfile().catch(()=>{});});
 
 async function loadUserProfile() {
     if (!sb || !currentUser || accountSwitchPending) return null;
@@ -200,7 +243,7 @@ async function loadUserProfile() {
     if(!accountSnapshotCurrent(snap)||generation!==profileLoadGeneration)return null;
     if(error)console.warn('Profile load error:',error.message);
     const profile=error?null:(data??null);
-    if(profile&&balanceVersion!==creditRevision&&Number.isFinite(currentProfile?.credits))profile.credits=currentProfile.credits;
+    if(profile&&(balanceVersion!==creditRevision||creditOperations.size)&&Number.isFinite(currentProfile?.credits))profile.credits=currentProfile.credits;
     applyAccountProfile(profile);return currentProfile;
 }
 
@@ -345,33 +388,33 @@ function switchAuthView(view) {
 
 async function handleRegister(e) {
     e.preventDefault();
-    if(accountSwitchPending)return;
-    const email = document.getElementById('reg-email').value.trim();
-    const password = document.getElementById('reg-password').value;
-    const full_name = document.getElementById('reg-name').value.trim();
-
-    const { error } = await sb.auth.signUp({
-        email, password,
-        options: {
-            data: { full_name },
-            emailRedirectTo: getAuthRedirectUrl()
-        }
-    });
-    if (error) return showToast(error.message, 'warning');
-    closeAuthModal();
-    showToast('Письмо с подтверждением отправлено на вашу почту!', 'success');
+    const email=document.getElementById('reg-email').value.trim();
+    const request=beginAuthEntry(email);if(!request)return;
+    const password=document.getElementById('reg-password').value;
+    const full_name=document.getElementById('reg-name').value.trim();
+    try{
+        const {data,error}=await sb.auth.signUp({email,password,options:{data:{full_name},emailRedirectTo:getAuthRedirectUrl()}});
+        if(!authEntryCurrent(request,data?.session))return;
+        if(error)return showToast(error.message,'warning');
+        closeAuthModal();showToast('Письмо с подтверждением отправлено на вашу почту!','success');
+        if(data?.session&&typeof resumeStudentRoomAfterLogin==='function')resumeStudentRoomAfterLogin();
+    }catch(error){if(authEntryCurrent(request,null))showToast('Не удалось зарегистрироваться','warning');}
+    finally{if(authEntryRequest===request)authEntryRequest=null;}
 }
 
 async function handleLogin(e) {
     e.preventDefault();
-    if (accountSwitchPending) return;
-    const email = document.getElementById('login-email').value.trim();
-    const password = document.getElementById('login-password').value;
-    const { error } = await sb.auth.signInWithPassword({ email, password });
-    if (error) return showToast('Неверный email или пароль (или почта не подтверждена)', 'warning');
-    closeAuthModal();
-    showToast('Вы вошли в личный кабинет', 'success');
-    if(typeof resumeStudentRoomAfterLogin==='function')resumeStudentRoomAfterLogin();
+    const email=document.getElementById('login-email').value.trim();
+    const request=beginAuthEntry(email);if(!request)return;
+    const password=document.getElementById('login-password').value;
+    try{
+        const {data,error}=await sb.auth.signInWithPassword({email,password});
+        if(!authEntryCurrent(request,data?.session))return;
+        if(error)return showToast('Неверный email или пароль (или почта не подтверждена)','warning');
+        closeAuthModal();showToast('Вы вошли в личный кабинет','success');
+        if(typeof resumeStudentRoomAfterLogin==='function')resumeStudentRoomAfterLogin();
+    }catch(error){if(authEntryCurrent(request,null))showToast('Не удалось войти','warning');}
+    finally{if(authEntryRequest===request)authEntryRequest=null;}
 }
 
 async function handleForgotPassword(e) {
@@ -489,6 +532,7 @@ async function handleLogout() {
     if(accountSwitchPending||!sb||!currentUser)return;
     if(typeof classroomState!=='undefined'&&classroomState.examLocked&&!classroomState.examFinished)return showToast('Сначала завершите экзамен','warning');
     accountSwitchPending=true;accountSessionGeneration++;profileLoadGeneration++;clearWorkspaceData();clearRecoveryIntent();clearPrivilegedAccess({teacher:true});
+    if(typeof resetStudentSessionUI==='function')resetStudentSessionUI();
     try {const {error}=await sb.auth.signOut();const {data,error:sessionError}=await sb.auth.getSession();if(error||sessionError||!data||data.session)throw Error('logout not confirmed');}
     catch {showToast('Выход не подтверждён. Обновите страницу и повторите выход.','warning');return;}
     accountSwitchPending=false;accountIdentity=null;

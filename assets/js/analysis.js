@@ -114,6 +114,7 @@ function writeCachedAnalysis(cacheKey, entry) {
 
 async function runAnalysis(mode = state.config.mode) {
     const snap=workspaceSnapshot();if(!workspaceSnapshotCurrent(snap))return;
+    const docSnap=documentSnapshot();
     const rawText = document.getElementById('source-input').value;
     if (!rawText || rawText.trim().length < 12) return showToast('Введите текст или программный код (минимум 12 символов).', 'warning');
 
@@ -180,20 +181,12 @@ async function runAnalysis(mode = state.config.mode) {
             document.getElementById('loading-title').textContent = cloudModes[effectiveMode] ? `Подключение к ${cloud.name}…` : `Запрос к вашему API (${state.config.model})...`;
             bar.style.width = '65%';
 
-            const { _serverCredits, _billingUserId, ...llmJson } = await fetchCloudAnalysis(payloadText, effectiveMode,snap);
-            if(!workspaceSnapshotCurrent(snap))return;
+            const { _serverCredits, _billingUserId, ...llmJson } = await fetchCloudAnalysis(payloadText,effectiveMode,snap,docSnap);
+            if(!documentSnapshotCurrent(docSnap)||state.analysisRun!==run)return;
             report = reconcileExternalReport(llmJson, rawText);
             usedCloud = true;
 
-            // Баланс изменяет сервер. Клиент обновляет его отображение.
-            if (cloudModes[effectiveMode]) {
-                if (typeof _serverCredits === 'number') {
-                    if (snap.uid === _billingUserId) applySessionCredits(snap,_serverCredits);
-                } else {
-                    await loadUserProfile();
-                    if(!workspaceSnapshotCurrent(snap))return;
-                }
-            }
+            // The transport applies confirmed balances and reconciles missing or overlapping snapshots.
 
             if (buildAnalysisCacheKey(rawText, effectiveMode) === cacheKey
                 && (!isAuto || currentUser?.id === _billingUserId)) {
@@ -202,7 +195,7 @@ async function runAnalysis(mode = state.config.mode) {
 
             engineLabel = cloudModes[effectiveMode] ? `${cloud.name} (-${cloud.price} кред.)` : `API: ${state.config.model}`;
         } catch (err) {
-            if (state.analysisRun !== run) return;
+            if (!documentSnapshotCurrent(docSnap)||state.analysisRun !== run) return;
             console.error('Cloud AI error:', err);
             const reason = err.name === 'AbortError' ? 'Превышено время ожидания облака' : err.message;
             const modeName = cloud?.name || 'Свой API';
@@ -221,7 +214,7 @@ async function runAnalysis(mode = state.config.mode) {
         report = analyzeLocally(rawText);
     }
 
-    finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount);
+    if(documentSnapshotCurrent(docSnap))finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount);
 }
 
 function finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount) {
@@ -241,8 +234,10 @@ function finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount) {
     renderResults(report, engineLabel, usedCloud, piiMaskedCount);
 }
 
-async function fetchCloudAnalysis(textToSend, mode,snap=workspaceSnapshot()) {
-    requireWorkspace(snap);
+async function fetchCloudAnalysis(textToSend, mode,snap=workspaceSnapshot(),docSnap=null) {
+    const requireCurrent=()=>{requireWorkspace(snap);if(docSnap&&!documentSnapshotCurrent(docSnap))throw Object.assign(new Error('Документ изменился'),{name:'SessionChangedError'});};
+    requireCurrent();
+    let creditOp=null;
     const controller = trackAccountRequest(new AbortController());
     const timeoutId = setTimeout(() => controller.abort(), 45000);
 
@@ -251,9 +246,10 @@ async function fetchCloudAnalysis(textToSend, mode,snap=workspaceSnapshot()) {
         if (cloud) {
             if (!sb) throw new Error('Supabase не подключен');
             const { data: { session },error } = await sb.auth.getSession();
-            if(error)throw error;requireSession(snap,session);
+            if(error)throw error;requireSession(snap,session);requireCurrent();
 
             const isAuto = mode === 'cloud_auto';
+            creditOp=beginCreditOperation(snap);
             const resp = await fetch(SMOOTH_SERVICE_URL, {
                 method: 'POST',
                 signal: controller.signal,
@@ -284,7 +280,7 @@ async function fetchCloudAnalysis(textToSend, mode,snap=workspaceSnapshot()) {
             try {
                 const parsedResp = JSON.parse(rawText);
                 if (typeof parsedResp?._neoscan?.credits === 'number') {
-                    serverCredits = parsedResp._neoscan.credits;
+                    serverCredits = parsedResp._neoscan.credits;applySessionCredits(snap,serverCredits,creditOp);
                 }
                 if (parsedResp?.choices?.[0]?.message?.content) {
                     content = parsedResp.choices[0].message.content;
@@ -293,7 +289,7 @@ async function fetchCloudAnalysis(textToSend, mode,snap=workspaceSnapshot()) {
                         parsedResp._serverCredits = serverCredits;
                         parsedResp._billingUserId = session.user.id;
                     }
-                    return parsedResp;
+                    if(serverCredits===null)markCreditReconcile(snap);requireCurrent();return parsedResp;
                 }
             } catch (_) {}
 
@@ -302,7 +298,7 @@ async function fetchCloudAnalysis(textToSend, mode,snap=workspaceSnapshot()) {
                 extracted._serverCredits = serverCredits;
                 extracted._billingUserId = session.user.id;
             }
-            return extracted;
+            if(serverCredits===null)markCreditReconcile(snap);requireCurrent();return extracted;
         }
 
         const target = new URL(state.config.endpoint);
@@ -324,11 +320,11 @@ async function fetchCloudAnalysis(textToSend, mode,snap=workspaceSnapshot()) {
         });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const data = await resp.json();
-        requireWorkspace(snap);
+        requireCurrent();
         const result = extractValidJsonObject(data.choices?.[0]?.message?.content || '');
         if (!Number.isFinite(result.aiProbability) || typeof result.verdictSummary !== 'string') throw new Error('Некорректный отчёт');
         return { aiProbability: result.aiProbability, verdictSummary: result.verdictSummary };
-    } finally {
-        clearTimeout(timeoutId);accountRequestControllers.delete(controller);
+    } catch(error){if(creditOp)markCreditReconcile(snap);throw error;} finally {
+        finishCreditOperation(creditOp);clearTimeout(timeoutId);accountRequestControllers.delete(controller);
     }
 }

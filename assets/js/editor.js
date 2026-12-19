@@ -1,4 +1,5 @@
 const state = {
+    teacherDerived:false,
     currentDocId: 'preset_cpp_human',
     currentDocName: 'binsearch_contest.cpp',
     library: [],
@@ -167,7 +168,7 @@ function renderLibrary() {
 function selectLibraryItem(id) {
     const item = state.library.find(x => x.id === id);
     if (!item) return;
-    state.currentDocId = item.id;
+    newWorkspaceDocument();state.currentDocId = item.id;
     state.currentDocName = item.name;
     document.getElementById('source-input').value = item.content;
     document.getElementById('current-doc-name').textContent = item.name;
@@ -212,7 +213,7 @@ function saveCurrentToLibrary() {
 function loadPreset(key, autoRun = true) {
     const p = PRESETS[key];
     if (!p) return;
-    state.currentDocId = p.id;
+    newWorkspaceDocument();state.currentDocId = p.id;
     state.currentDocName = p.name;
     document.getElementById('source-input').value = p.content;
     document.getElementById('current-doc-name').textContent = p.name;
@@ -223,6 +224,7 @@ function loadPreset(key, autoRun = true) {
 }
 
 function clearEditor() {
+    newWorkspaceDocument();
     document.getElementById('source-input').value = '';
     state.currentDocId = null;
     state.currentDocName = 'Ввод из редактора';
@@ -324,7 +326,7 @@ async function processFiles(fileList) {
         } else {
             state.currentDocId = null;
         }
-        state.currentDocName = newItem.name;
+        newWorkspaceDocument();state.currentDocName = newItem.name;
         document.getElementById('source-input').value = text;
         document.getElementById('current-doc-name').textContent = newItem.name;
     }
@@ -387,7 +389,12 @@ function handlePhotoSelected(e) {
 }
 
 // Clear private workspace state, including rendered report data and previews.
+let documentGeneration=0;
+function documentSnapshot(){return {account:workspaceSnapshot(),generation:documentGeneration,teacher:state.teacherDerived||state.currentDocName==='Работа из комнаты',privileged:typeof privilegedAccessGeneration==='number'?privilegedAccessGeneration:0};}
+function documentSnapshotCurrent(s){return workspaceSnapshotCurrent(s.account)&&s.generation===documentGeneration&&(!s.teacher||(currentProfile?.role==='Преподаватель'&&s.privileged===privilegedAccessGeneration));}
+function newWorkspaceDocument(){documentGeneration++;state.teacherDerived=false;}
 function resetPrivateWorkspace({preserveAccount=false}={}){
+    newWorkspaceDocument();
     state.analysisRun=null;state.lastReport=null;state.lastAnalyzedText='';state.currentDocId=null;
     state.currentDocName='Ввод из редактора';if(!preserveAccount){state.library=[];state.config.apiKey='';}state.defenseRotation=0;state.segmentFilter='all';state.shareUrlMode='site';
     if(typeof memoryAnalysisCache!=='undefined')memoryAnalysisCache.clear();

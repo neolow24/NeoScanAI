@@ -123,7 +123,8 @@ function renderAdminUsersTable() {
 async function adminModifyUser(targetUserId, delta, newRole, newIsAdmin = null) {
     if(!sb||!currentUser||accountSwitchPending||!currentProfile?.is_admin||(newIsAdmin!==null&&!currentProfile?.is_super_admin))return;
     const snapshot=privilegedSnapshot();
-    const { data, error } = await sb.rpc('admin_update_user', {
+    const creditOp=targetUserId===snapshot.uid?beginCreditOperation(snapshot):null;
+    try{const { data, error } = await sb.rpc('admin_update_user', {
         target_user_id: targetUserId,
         credits_delta: delta,
         new_role: newRole,
@@ -137,11 +138,13 @@ async function adminModifyUser(targetUserId, delta, newRole, newIsAdmin = null) 
 
     if (targetUserId === currentUser.id) {
         profileLoadGeneration++;
-        applyAccountProfile({...currentProfile,credits:data.credits,role:data.role,is_admin:data.is_admin});
+        applySessionCredits(snapshot,data.credits,creditOp);
+        applyAccountProfile({...currentProfile,role:data.role,is_admin:data.is_admin});
     }
 
     showToast('Данные пользователя обновлены', 'success');
     await loadAdminUsers();
+    }catch(error){if(adminAccessCurrent(snapshot))showToast('Ошибка обновления','warning');if(creditOp)markCreditReconcile(snapshot);}finally{finishCreditOperation(creditOp);}
 }
 
 function adminToggleAdmin(targetUserId, makeAdmin, email) {
@@ -165,12 +168,13 @@ async function adminDeleteAccount(targetUserId, email) {
 
 async function runAdminAccountAction(action, userId, successMessage) {
     if(!sb||!currentUser||accountSwitchPending||!currentProfile?.is_admin||!['admin_reset_credits','admin_delete_account'].includes(action)||(action==='admin_delete_account'&&!currentProfile?.is_super_admin))return;
-    const snapshot=privilegedSnapshot();
+    const snapshot=privilegedSnapshot(),creditOp=action==='admin_reset_credits'&&userId===currentUser.id?beginCreditOperation(accountSnapshot()):null;
     try {
         const { data, error } = await sb.rpc(action, { p_user: userId });
         if(!adminAccessCurrent(snapshot))return;
         if (error || !data) throw new Error(error?.message || 'Аккаунт защищён или не найден');
+        if(creditOp)markCreditReconcile(snapshot);
         showToast(successMessage, 'success');
         await loadAdminUsers();
-    } catch(error){if(adminAccessCurrent(snapshot))showToast(error.message,'warning');}
+    } catch(error){if(adminAccessCurrent(snapshot))showToast(error.message,'warning');if(creditOp)markCreditReconcile(snapshot);}finally{finishCreditOperation(creditOp);}
 }

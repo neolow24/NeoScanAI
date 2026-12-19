@@ -190,7 +190,7 @@ async function processImageOCR(file, name) {
         } else {
             state.currentDocId = null;
         }
-        state.currentDocName = newItem.name;
+        newWorkspaceDocument();state.currentDocName = newItem.name;
         document.getElementById('source-input').value = extracted;
         document.getElementById('current-doc-name').textContent = newItem.name;
         if (sb && snap.uid) persistLibrary(snap);
@@ -223,6 +223,7 @@ async function extractTextWithCloudVision(file,snap=workspaceSnapshot()) {
     requireWorkspace(snap);
     const controller = trackAccountRequest(new AbortController());
     const timeoutId = setTimeout(() => controller.abort(), 45000);
+    const creditOp=beginCreditOperation(snap);
 
     try {
         const resp = await fetch(SMOOTH_SERVICE_URL, {
@@ -250,19 +251,20 @@ async function extractTextWithCloudVision(file,snap=workspaceSnapshot()) {
         }
 
         if (typeof data?._neoscan?.credits === 'number') {
-            applySessionCredits(snap,data._neoscan.credits);
+            applySessionCredits(snap,data._neoscan.credits,creditOp);
         } else {
-            await loadUserProfile();
-            if(!valid())return;
+            if(creditOperations.size===1){finishCreditOperation(creditOp);await loadUserProfile();}else markCreditReconcile(snap);
+            requireWorkspace(snap);
         }
 
         requireWorkspace(snap);
         return String(data?.extractedText || '').replace(/^```[\w]*\n?|\n?```$/g, '').trim();
     } catch (err) {
+        markCreditReconcile(snap);
         if (err?.name === 'AbortError') throw new Error('Таймаут Cloud Vision (45 сек)');
         throw err;
     } finally {
-        clearTimeout(timeoutId);accountRequestControllers.delete(controller);
+        clearTimeout(timeoutId);accountRequestControllers.delete(controller);finishCreditOperation(creditOp);
     }
 }
 

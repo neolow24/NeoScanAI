@@ -44,14 +44,16 @@ function renderQRCode(url) {
     }
 }
 async function nativeShareLink() {
+    const snap=documentSnapshot(),valid=()=>documentSnapshotCurrent(snap);if(!valid())return;
     const url = buildCurrentShareUrl(state.shareUrlMode);
     const scoreText = state.lastReport ? ` (${state.lastReport.aiProbability}% ИИ — ${state.lastReport.verdictTitle})` : '';
     if (navigator.share) {
-        try { await navigator.share({ title: `NeoScanAI — ${state.currentDocName}`, text: `Результат проверки «${state.currentDocName}» в NeoScanAI${scoreText}`, url }); showToast('Отправлено через системное меню / AirDrop', 'success'); return; }
+        try { await navigator.share({ title: `NeoScanAI — ${state.currentDocName}`, text: `Результат проверки «${state.currentDocName}» в NeoScanAI${scoreText}`, url }); if(valid())showToast('Отправлено через системное меню / AirDrop', 'success'); return; }
         catch (err) { if (err.name === 'AbortError') return; }
     }
-    await reliableCopy(url);
-    showToast('Ссылка скопирована в буфер обмена!', 'info');
+    if(!valid())return;
+    const ok=await reliableCopy(url,valid);
+    if(valid())showToast(ok?'Ссылка скопирована в буфер обмена!':'Не удалось скопировать ссылку',ok?'info':'warning');
 }
 function generatePlainTextReport() {
     const r = state.lastReport;
@@ -59,17 +61,17 @@ function generatePlainTextReport() {
     return ['VERISCAN AI v5.0 — ОТЧЕТ', `Документ: ${state.currentDocName}`, `Тип: ${r.contentType}`, `Вероятность ИИ: ${r.aiProbability}% (${r.verdictTitle})`, `Обоснование: ${r.verdictSummary}`, '', '--- ВОПРОСЫ ДЛЯ ДОПРОСА АВТОРА ---', ...(r.defenseQuestions || []).map((q, i) => `${i + 1}. [${q.target}] ${q.question}\n   Эталон: ${q.expectedAnswer}`)].join('\n');
 }
 async function nativeShareReportFile() {
-    const snap=workspaceSnapshot();if(!workspaceSnapshotCurrent(snap)||!state.lastReport)return;
+    const snap=documentSnapshot(),valid=()=>documentSnapshotCurrent(snap);if(!valid()||!state.lastReport)return;
     const text = generatePlainTextReport();
     const fileName = `NeoScanAI_Report_${state.currentDocName.replace(/[^a-zA-Z0-9а-яА-Я_-]/g, '_')}.txt`;
     try {
         const file = new File([text], fileName, { type: 'text/plain;charset=utf-8' });
         if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
             await navigator.share({ files: [file], title: `Отчет NeoScanAI — ${state.currentDocName}` });
-            showToast('Файл отчета отправлен!', 'success'); return;
+            if(valid())showToast('Файл отчета отправлен!', 'success'); return;
         }
     } catch (err) { if (err.name === 'AbortError') return; }
-    if(workspaceSnapshotCurrent(snap))downloadTextReport();
+    if(valid())downloadTextReport();
 }
 function downloadTextReport() {
     if(accountSwitchPending||!state.lastReport)return;
@@ -79,16 +81,20 @@ function downloadTextReport() {
     showToast('Отчет сохранен в формате .txt', 'success');
 }
 async function copyShareUrl() {
-    const ok = await reliableCopy(document.getElementById('share-url-input').value);
-    showToast(ok ? 'Ссылка скопирована!' : 'Скопируйте ссылку вручную.', ok ? 'success' : 'warning');
+    const snap=documentSnapshot(),valid=()=>documentSnapshotCurrent(snap);if(!valid())return;
+    const ok = await reliableCopy(document.getElementById('share-url-input').value,valid);
+    if(valid())showToast(ok ? 'Ссылка скопирована!' : 'Скопируйте ссылку вручную.', ok ? 'success' : 'warning');
 }
 async function copyJsonReport() {
     if (!state.lastReport) return;
-    const ok = await reliableCopy(JSON.stringify(state.lastReport, null, 2));
-    showToast(ok ? 'JSON-отчет скопирован' : 'Ошибка копирования', ok ? 'success' : 'warning');
+    const snap=documentSnapshot(),valid=()=>documentSnapshotCurrent(snap);if(!valid())return;
+    const ok = await reliableCopy(JSON.stringify(state.lastReport, null, 2),valid);
+    if(valid())showToast(ok ? 'JSON-отчет скопирован' : 'Ошибка копирования', ok ? 'success' : 'warning');
 }
-async function reliableCopy(text) {
-    if (navigator.clipboard && window.isSecureContext) { try { await navigator.clipboard.writeText(text); return true; } catch (e) {} }
+async function reliableCopy(text,valid=(()=>{const snap=workspaceSnapshot();return ()=>workspaceSnapshotCurrent(snap);})()) {
+    if(!valid())return false;
+    if (navigator.clipboard && window.isSecureContext) { try { await navigator.clipboard.writeText(text); return valid(); } catch (e) {} }
+    if(!valid())return false;
     try { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.top = '-9999px'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch (e) { return false; }
 }
 function tryRestoreFromShareHash() {
@@ -96,7 +102,7 @@ function tryRestoreFromShareHash() {
     try {
         const decoded = JSON.parse(base64ToUtf8(window.location.hash.slice('#share='.length)));
         if (decoded && decoded.c) {
-            state.currentDocId = 'shared_' + Date.now();
+            newWorkspaceDocument();state.currentDocId = 'shared_' + Date.now();
             state.currentDocName = decoded.n || 'Общий_документ.txt';
             document.getElementById('source-input').value = decoded.c;
             document.getElementById('current-doc-name').textContent = state.currentDocName;
