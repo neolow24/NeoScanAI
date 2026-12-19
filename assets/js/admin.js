@@ -29,6 +29,7 @@ async function loadAdminUsers() {
 function renderAdminUsersTable() {
     const tbody = document.getElementById('admin-users-tbody');
     if (!tbody) return;
+    if (!currentUser || !currentProfile?.is_admin) { tbody.textContent = ""; return; }
 
     const q = (document.getElementById('admin-search-input')?.value || '').trim().toLowerCase();
     const filtered = q
@@ -86,17 +87,20 @@ function renderAdminUsersTable() {
                     ⚡ ${Number(u.credits) || 0}
                 </td>
                 <td class="py-2 px-2.5 text-right">
-                    <div class="inline-flex flex-wrap items-center justify-end gap-1">
+                    <details class="neo-user-actions">
+                        <summary>Управление</summary>
+                        <div class="flex flex-wrap items-center justify-end gap-1 mt-2">
                         ${canManage ? `
-                        <button type="button" data-on-click="admin-credits-add-1000" data-user-id="${escapeHtml(u.user_id)}" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono font-bold transition" title="Выдать +1000 кредитов">+1к</button>
+                        <button type="button" data-on-click="admin-credits-add-1000" data-user-id="${escapeHtml(u.user_id)}" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono font-bold transition" title="Выдать +1000 кредитов">+1000</button>
                         <button type="button" data-on-click="admin-credits-add-500" data-user-id="${escapeHtml(u.user_id)}" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono font-semibold transition">+500</button>
                         <button type="button" data-on-click="admin-credits-add-100" data-user-id="${escapeHtml(u.user_id)}" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 font-mono font-semibold transition">+100</button>
-                        <button type="button" data-on-click="admin-zero-credits" data-user-id="${escapeHtml(u.user_id)}" data-credits="${Number(u.credits) || 0}" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 font-semibold transition" title="Забрать все кредиты">0</button>
+                        <button type="button" data-on-click="admin-zero-credits" data-user-id="${escapeHtml(u.user_id)}" data-credits="${Number(u.credits) || 0}" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 font-semibold transition" title="Забрать все кредиты">Обнулить</button>
                         <button type="button" data-on-click="admin-change-role" data-user-id="${escapeHtml(u.user_id)}" data-role="${nextRole}" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-semibold transition" title="Сменить роль на: ${nextRole}">${isTeacher ? '→ Студ.' : '→ Преп.'}</button>
                         ` : ''}
                         ${adminActionBtn}
                         ${deleteBtn}
-                    </div>
+                        </div>
+                    </details>
                 </td>
             </tr>
         `;

@@ -33,7 +33,7 @@
 
     <!-- Конфигурация Tailwind CSS и светлой/темной темы -->
     <script src="assets/js/theme.js"></script>
-    <link rel="stylesheet" href="assets/css/site.css?v=nav-0c678cb">
+    <link rel="stylesheet" href="assets/css/site.css?v=cabinet-v3">
 </head>
 <body class="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 dark:bg-obsidian-bg dark:text-zinc-100 transition-colors duration-200 selection:bg-indigo-100 selection:text-indigo-900 dark:selection:bg-indigo-500/30 dark:selection:text-indigo-200">
 
@@ -65,6 +65,7 @@
                 <button type="button" class="neo-nav-item" data-on-click="open-teacher-area" title="Мои классы"><i data-lucide="users" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Мои классы</span></button>
                 <button type="button" class="neo-nav-item" data-on-click="open-promo-area" title="Промокоды"><i data-lucide="ticket" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Промокоды</span></button>
                 <button data-on-click="open-settings-modal" id="header-engine-btn" class="neo-nav-item" title="Настройки ИИ и выбор движка"><i data-lucide="sliders-horizontal" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Настройки ИИ <span id="header-engine-label" class="neo-engine-label">NeoScan Lite</span></span><span id="header-engine-dot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span></button>
+                <button type="button" id="neo-admin-nav" class="neo-nav-item hidden" data-on-click="open-admin-area" title="Администрирование"><i data-lucide="shield-check" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Администрирование</span></button>
                 <button type="button" class="neo-nav-item" data-on-click="open-share-modal" title="Поделиться"><i data-lucide="share" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Поделиться</span></button>
             </div>
             <div class="neo-nav-bottom">
@@ -811,26 +812,27 @@
                     <div id="cab-avatar" class="w-10 h-10 rounded-xl bg-indigo-600 text-white font-bold text-sm flex items-center justify-center">U</div>
                     <div>
                         <h3 id="cab-name" class="font-bold text-sm text-slate-900 dark:text-zinc-50">Пользователь</h3>
-                        <p id="cab-meta" class="text-[11px] text-slate-500 dark:text-zinc-400">email • Роль</p>
+                        <p id="cab-meta" class="text-[11px] break-all text-slate-500 dark:text-zinc-400">email • Роль</p>
                     </div>
                 </div>
-                <button data-on-click="close-cabinet-modal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200">
+                <button type="button" aria-label="Закрыть кабинет" data-on-click="close-cabinet-modal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
 
-            <div class="p-6 overflow-y-auto space-y-4 text-xs">
-                <div class="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/30 flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
-                    <i data-lucide="cloud" class="w-4 h-4 shrink-0"></i>
-                    <span>Облачная синхронизация Медиатеки активна</span>
-                </div>
-
-                <!-- Секция: Баланс и промокоды -->
-                <div id="cab-promo-section" class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-3.5">
-                    <div class="flex items-center justify-between">
+            <nav class="cab-tabs" aria-label="Разделы кабинета">
+                <button type="button" id="tab-cab-profile-section" class="cab-tab" data-on-click="switch-cabinet-section" data-cabinet-view="cab-profile-section" aria-controls="cab-profile-section" aria-pressed="false"><i data-lucide="user-round" class="w-4 h-4" aria-hidden="true"></i><span>Профиль</span></button>
+                <button type="button" id="tab-cab-teacher-section" class="cab-tab hidden" data-on-click="switch-cabinet-section" data-cabinet-view="cab-teacher-section" aria-controls="cab-teacher-section" aria-pressed="false"><i data-lucide="graduation-cap" class="w-4 h-4" aria-hidden="true"></i><span>Мои классы</span></button>
+                <button type="button" id="tab-cab-promo-section" class="cab-tab" data-on-click="switch-cabinet-section" data-cabinet-view="cab-promo-section" aria-controls="cab-promo-section" aria-pressed="false"><i data-lucide="ticket" class="w-4 h-4" aria-hidden="true"></i><span>Промокоды</span></button>
+                <button type="button" id="tab-cab-admin-section" class="cab-tab hidden" data-on-click="switch-cabinet-section" data-cabinet-view="cab-admin-section" aria-controls="cab-admin-section" aria-pressed="false"><i data-lucide="shield-check" class="w-4 h-4" aria-hidden="true"></i><span>Управление</span></button>
+            </nav>
+            <div id="cabinet-content" class="p-4 sm:p-6 overflow-y-auto text-sm min-h-0">
+                <section id="cab-profile-section" class="space-y-4">
+                <div class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="font-bold text-slate-800 dark:text-zinc-100 flex items-center gap-1.5">
                             <i data-lucide="zap" class="w-4 h-4 text-amber-500"></i>
-                            Баланс и промокоды
+                            Баланс кредитов
                         </span>
                         <span class="text-[10px] text-slate-400 dark:text-zinc-500">NeoScan Lite: 0 • NeoScan Plus: 1 • NeoScan Medium: 3 • NeoScan High: 5 • OCR: 1</span>
                     </div>
@@ -844,41 +846,13 @@
                             <i data-lucide="coins" class="w-5 h-5"></i>
                         </div>
                     </div>
-                    <!-- Секция: Мои классы и контрольные (только для роли Преподаватель) -->
-                    <!-- Секция: Админ-панель (видна только @gmail.com) -->
-                <div id="cab-admin-section" class="hidden p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-rose-200/80 dark:border-rose-500/30 space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="font-bold text-slate-900 dark:text-zinc-50 flex items-center gap-1.5">
-                            <i data-lucide="shield-alert" class="w-4 h-4 text-rose-600 dark:text-rose-400"></i>
-                            Админ-панель: Пользователи и токены
-                        </span>
-                        <div class="flex items-center gap-2">
-                            <span id="admin-users-count" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30">0 польз.</span>
-                            <button type="button" data-on-click="load-admin-users" class="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
-                                <i data-lucide="refresh-cw" class="w-3 h-3"></i> Обновить
-                            </button>
-                        </div>
-                    </div>
-
-                    <input id="admin-search-input" type="text" data-on-input="render-admin-users-table" placeholder="Поиск по имени, email или роли..." class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-xs text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
-
-                    <div class="overflow-x-auto rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg max-h-72">
-                        <table class="w-full text-left border-collapse text-[11px]">
-                            <thead>
-                                <tr class="border-b border-[#E2E8F0] dark:border-obsidian-border bg-slate-50 dark:bg-obsidian-panel text-slate-500 dark:text-zinc-400">
-                                    <th class="py-2 px-2.5 font-semibold">Пользователь</th>
-                                    <th class="py-2 px-2 font-semibold">Роль</th>
-                                    <th class="py-2 px-2 font-semibold">Тесты / Работы</th>
-                                    <th class="py-2 px-2 font-semibold">Баланс</th>
-                                    <th class="py-2 px-2.5 font-semibold text-right">Токены / Роль</th>
-                                </tr>
-                            </thead>
-                            <tbody id="admin-users-tbody" class="divide-y divide-slate-100 dark:divide-obsidian-border">
-                                <tr><td colspan="5" class="py-4 text-center text-slate-400">Загрузка...</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
                 </div>
+                <form data-on-submit="handle-change-password" class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-2.5">
+                    <div class="font-bold text-slate-800 dark:text-zinc-100">Сменить пароль</div>
+                    <input id="cab-new-pass" type="password" minlength="6" required placeholder="Новый пароль (от 6 символов)" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                    <button type="submit" class="px-4 py-1.5 rounded-lg bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold transition">Обновить пароль</button>
+                </form>
+                </section>
                 <div id="cab-teacher-section" class="hidden p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-indigo-200/80 dark:border-indigo-500/30 space-y-4">
                     <div class="flex items-center justify-between gap-2">
                         <span class="font-bold text-slate-900 dark:text-zinc-50 flex items-center gap-1.5">
@@ -980,9 +954,7 @@
                     </div>
                 </div>
 
-                </div>
-
-                <section class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-slate-200 dark:border-obsidian-border space-y-3">
+                <section id="cab-promo-section" class="hidden p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-slate-200 dark:border-obsidian-border space-y-3">
                     <h3 class="font-bold">Промокоды</h3>
                     <form data-on-submit="redeem-credit-promo" class="flex flex-wrap gap-2">
                         <input name="code" required maxlength="64" autocomplete="off" spellcheck="false" aria-label="Промокод" placeholder="Ввести промокод" class="min-w-0 rounded-lg border border-slate-300 dark:border-obsidian-border bg-white dark:bg-obsidian-bg px-3 py-2 text-slate-900 dark:text-zinc-100 flex-1">
@@ -1009,11 +981,39 @@
                     </div>
                 </section>
 
-                <form data-on-submit="handle-change-password" class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-2.5">
-                    <div class="font-bold text-slate-800 dark:text-zinc-100">Сменить пароль</div>
-                    <input id="cab-new-pass" type="password" minlength="6" required placeholder="Новый пароль (от 6 символов)" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
-                    <button type="submit" class="px-4 py-1.5 rounded-lg bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold transition">Обновить пароль</button>
-                </form>
+                <div id="cab-admin-section" class="hidden p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-rose-200/80 dark:border-rose-500/30 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-bold text-slate-900 dark:text-zinc-50 flex items-center gap-1.5">
+                            <i data-lucide="shield-alert" class="w-4 h-4 text-rose-600 dark:text-rose-400"></i>
+                            Пользователи
+                        </span>
+                        <div class="flex items-center gap-2">
+                            <span id="admin-users-count" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30">0 польз.</span>
+                            <button type="button" data-on-click="load-admin-users" class="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
+                                <i data-lucide="refresh-cw" class="w-3 h-3"></i> Обновить
+                            </button>
+                        </div>
+                    </div>
+
+                    <input id="admin-search-input" type="text" data-on-input="render-admin-users-table" placeholder="Поиск по имени, email или роли..." class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-xs text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+
+                    <div class="overflow-x-auto rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg ">
+                        <table class="w-full text-left border-collapse text-xs min-w-[640px]">
+                            <thead>
+                                <tr class="border-b border-[#E2E8F0] dark:border-obsidian-border bg-slate-50 dark:bg-obsidian-panel text-slate-500 dark:text-zinc-400">
+                                    <th class="py-2 px-2.5 font-semibold">Пользователь</th>
+                                    <th class="py-2 px-2 font-semibold">Роль</th>
+                                    <th class="py-2 px-2 font-semibold">Тесты / Работы</th>
+                                    <th class="py-2 px-2 font-semibold">Баланс</th>
+                                    <th class="py-2 px-2.5 font-semibold text-right">Токены / Роль</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-users-tbody" class="divide-y divide-slate-100 dark:divide-obsidian-border">
+                                <tr><td colspan="5" class="py-4 text-center text-slate-400">Загрузка...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
 
             <div class="px-6 py-4 border-t border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/70 dark:bg-obsidian-panel/70 flex justify-end">
@@ -1200,11 +1200,11 @@
     <script src="assets/js/settings.js?v=neoscan-rapid-task-1" defer></script>
     <script src="assets/js/ui.js" defer></script>
     <script src="assets/js/supabase-client.js" defer></script>
-    <script src="assets/js/account.js?v=nav-ee3713e" defer></script>
+    <script src="assets/js/account.js?v=cabinet-v3" defer></script>
     <script src="assets/js/classroom.js?v=exam-3" defer></script>
-    <script src="assets/js/admin.js?v=admin-2" defer></script>
+    <script src="assets/js/admin.js?v=cabinet-v3" defer></script>
     <script src="assets/js/promos.js" defer></script>
-    <script src="assets/js/events.js?v=nav-ee3713e" defer></script>
+    <script src="assets/js/events.js?v=cabinet-v3" defer></script>
     <script src="assets/js/navigation.js?v=nav-b7494ee" defer></script>
 </body>
 </html>

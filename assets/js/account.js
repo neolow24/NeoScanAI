@@ -1,6 +1,8 @@
 let currentUser = null;
 let currentProfile = null;
 let isPasswordRecoveryFlow = _IS_RECOVERY_URL;
+let cabinetGeneration = 0;
+let cabinetSection = "cab-profile-section";
 
 function openPasswordRecoveryModal() {
     closeCabinetModal();
@@ -55,6 +57,8 @@ async function initAuth() {
         if (prevUserId !== nextUserId) {
             if (prevUserId && typeof classroomState !== 'undefined') resetStudentSessionUI();
             currentProfile = null;
+            closeCabinetModal();
+            updateAuthHeaderUI();
             memoryAnalysisCache.clear();
             updateCreditsUI();
             state.library = [];
@@ -139,6 +143,7 @@ function updateAuthHeaderUI() {
     const label = document.getElementById('header-auth-label');
     if (!btn || !label) return;
     btn.title = 'Личный кабинет';
+    updateCabinetAccess();
 
     if (currentUser) {
         const name = currentProfile?.full_name || currentUser.user_metadata?.full_name || currentUser.email.split('@')[0];
@@ -150,7 +155,40 @@ function updateAuthHeaderUI() {
     }
 }
 
-async function openAccountEntry(sectionId = null) {
+const CABINET_SECTIONS = ['cab-profile-section', 'cab-teacher-section', 'cab-promo-section', 'cab-admin-section'];
+function canOpenCabinetSection(id) {
+    if (!currentUser || !CABINET_SECTIONS.includes(id)) return false;
+    if (id === 'cab-teacher-section') return currentProfile?.role === 'Преподаватель';
+    if (id === 'cab-admin-section') return Boolean(currentProfile?.is_admin);
+    return true;
+}
+
+function renderCabinetSection(requested) {
+    cabinetSection = canOpenCabinetSection(requested) ? requested : 'cab-profile-section';
+    CABINET_SECTIONS.forEach(id => {
+        document.getElementById(id)?.classList.toggle('hidden', id !== cabinetSection || !canOpenCabinetSection(id));
+        document.getElementById('tab-' + id)?.setAttribute('aria-pressed', String(id === cabinetSection));
+    });
+    const modalBox = document.getElementById('cabinet-modal')?.firstElementChild;
+    if (modalBox) {
+        modalBox.classList.remove('max-w-md', 'max-w-lg', 'max-w-2xl', 'max-w-3xl', 'max-w-4xl', 'max-w-5xl');
+        modalBox.classList.add(cabinetSection === 'cab-admin-section' ? 'max-w-5xl' : cabinetSection === 'cab-teacher-section' ? 'max-w-3xl' : 'max-w-lg');
+    }
+    const content = document.getElementById('cabinet-content');
+    if (content) content.scrollTop = 0;
+}
+
+function updateCabinetAccess() {
+    for (const id of CABINET_SECTIONS) {
+        document.getElementById('tab-' + id)?.classList.toggle('hidden', !canOpenCabinetSection(id));
+    }
+    document.getElementById('neo-admin-nav')?.classList.toggle('hidden', !canOpenCabinetSection('cab-admin-section'));
+    document.getElementById('owner-credit-promos')?.classList.toggle('hidden', !currentUser || !currentProfile?.is_super_admin);
+    if (!canOpenCabinetSection(cabinetSection)) renderCabinetSection('cab-profile-section');
+}
+
+async function openAccountEntry(sectionId = 'cab-profile-section') {
+    const generation = ++cabinetGeneration;
     if (!sb) {
         showToast('Укажите SUPABASE_URL и SUPABASE_PUBLISHABLE_KEY в assets/js/supabase-client.js', 'warning');
         return;
@@ -164,38 +202,29 @@ async function openAccountEntry(sectionId = null) {
 
     const userId = currentUser.id;
     await loadUserProfile();
-    if (currentUser?.id !== userId) return;
+    if (currentUser?.id !== userId || generation !== cabinetGeneration) return;
 
     const name = currentProfile?.full_name || currentUser.user_metadata?.full_name || 'Пользователь';
     const role = currentProfile?.role || 'Пользователь';
-    const isTeacher = role === 'Преподаватель';
-    const isAdmin = Boolean(currentProfile?.is_admin);
     const cabinet = document.getElementById('cabinet-modal');
-    const modalBox = cabinet.firstElementChild;
-
     document.getElementById('cab-avatar').textContent = name[0].toUpperCase();
     document.getElementById('cab-name').textContent = name;
     document.getElementById('cab-meta').textContent = `${currentUser.email} • ${role}`;
-    document.getElementById('cab-teacher-section').classList.toggle('hidden', !isTeacher);
-    document.getElementById('cab-admin-section').classList.toggle('hidden', !isAdmin);
-    const ownerPromos = document.getElementById('owner-credit-promos');
-    ownerPromos.classList.toggle('hidden', !currentProfile?.is_super_admin);
-    if (currentProfile?.is_super_admin) void loadCreditPromos();
-    modalBox.classList.remove('max-w-md', 'max-w-2xl', 'max-w-4xl');
-    modalBox.classList.add(isAdmin ? 'max-w-4xl' : isTeacher ? 'max-w-2xl' : 'max-w-md');
     updateCreditsUI();
+    updateCabinetAccess();
+    renderCabinetSection(sectionId);
     cabinet.classList.remove('hidden');
     lucide.createIcons();
-    const section = sectionId && document.getElementById(sectionId);
-    if (section && !section.classList.contains('hidden')) section.scrollIntoView({ block: 'nearest' });
-    else if (sectionId === 'cab-teacher-section') showToast('Классы доступны преподавателям', 'info');
 
-    if (isTeacher) await loadTeacherRooms();
-    if (isAdmin && currentUser?.id === userId) await loadAdminUsers();
+    if (sectionId === 'cab-teacher-section' && cabinetSection !== sectionId) showToast('Классы доступны преподавателям', 'info');
+    if (cabinetSection === 'cab-teacher-section') await loadTeacherRooms();
+    else if (cabinetSection === 'cab-admin-section') await loadAdminUsers();
+    else if (cabinetSection === 'cab-promo-section' && currentProfile?.is_super_admin) await loadCreditPromos();
 }
 
 function closeAuthModal() { document.getElementById('auth-modal').classList.add('hidden'); }
 function closeCabinetModal() {
+    cabinetGeneration++;
     document.getElementById('cabinet-modal').classList.add('hidden');
     resetCreditPromoEditor();
 }
