@@ -1,10 +1,18 @@
+let sharePayload=null;
+function invalidateSharePayload(){
+    sharePayload=null;
+    const input=document.getElementById('share-url-input');if(input)input.value='';
+    const qr=document.getElementById('qrcode-box');if(qr)qr.innerHTML='';
+    document.getElementById('share-modal')?.classList?.add('hidden');
+}
 function openShareModal() {
+    if(!documentSnapshotCurrent(documentSnapshot()))return;
     document.getElementById('share-modal').classList.remove('hidden');
     document.getElementById('share-https-notice').classList.toggle('hidden', window.isSecureContext && window.location.protocol === 'https:');
     setShareUrlMode(state.shareUrlMode);
     lucide.createIcons();
 }
-function closeShareModal() { document.getElementById('share-modal').classList.add('hidden'); }
+function closeShareModal() { invalidateSharePayload(); }
 function utf8ToBase64(str) {
     const bytes = new TextEncoder().encode(str); let bin = '';
     bytes.forEach(b => bin += String.fromCharCode(b));
@@ -25,12 +33,13 @@ function buildCurrentShareUrl(mode) {
     return `${base}#share=${utf8ToBase64(JSON.stringify({ n: state.currentDocName, c: text, s: state.lastReport ? state.lastReport.aiProbability : null }))}`;
 }
 function setShareUrlMode(mode) {
+    const snap=documentSnapshot();if(!documentSnapshotCurrent(snap))return;
     state.shareUrlMode = mode;
     const activeCls = 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white dark:bg-obsidian-card text-slate-900 dark:text-zinc-100 shadow-2xs transition';
     const idleCls = 'px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-zinc-400 transition';
     document.getElementById('share-mode-site').className = mode === 'site' ? activeCls : idleCls;
     document.getElementById('share-mode-analysis').className = mode === 'analysis' ? activeCls : idleCls;
-    const url = buildCurrentShareUrl(mode);
+    const url = buildCurrentShareUrl(mode);sharePayload={snap,url};
     document.getElementById('share-url-input').value = url;
     renderQRCode(url);
 }
@@ -44,8 +53,9 @@ function renderQRCode(url) {
     }
 }
 async function nativeShareLink() {
-    const snap=documentSnapshot(),valid=()=>documentSnapshotCurrent(snap);if(!valid())return;
-    const url = buildCurrentShareUrl(state.shareUrlMode);
+    const payload=sharePayload,snap=payload?.snap||documentSnapshot();
+    const valid=()=>documentSnapshotCurrent(snap)&&(!payload||sharePayload===payload);if(!valid()){if(payload)invalidateSharePayload();return;}
+    const url = payload?.url||buildCurrentShareUrl(state.shareUrlMode);
     const scoreText = state.lastReport ? ` (${state.lastReport.aiProbability}% ИИ — ${state.lastReport.verdictTitle})` : '';
     if (navigator.share) {
         try { await navigator.share({ title: `NeoScanAI — ${state.currentDocName}`, text: `Результат проверки «${state.currentDocName}» в NeoScanAI${scoreText}`, url }); if(valid())showToast('Отправлено через системное меню / AirDrop', 'success'); return; }
@@ -61,7 +71,7 @@ function generatePlainTextReport() {
     return ['VERISCAN AI v5.0 — ОТЧЕТ', `Документ: ${state.currentDocName}`, `Тип: ${r.contentType}`, `Вероятность ИИ: ${r.aiProbability}% (${r.verdictTitle})`, `Обоснование: ${r.verdictSummary}`, '', '--- ВОПРОСЫ ДЛЯ ДОПРОСА АВТОРА ---', ...(r.defenseQuestions || []).map((q, i) => `${i + 1}. [${q.target}] ${q.question}\n   Эталон: ${q.expectedAnswer}`)].join('\n');
 }
 async function nativeShareReportFile() {
-    const snap=documentSnapshot(),valid=()=>documentSnapshotCurrent(snap);if(!valid()||!state.lastReport)return;
+    const snap=documentSnapshot(),report=state.lastReport,valid=()=>documentSnapshotCurrent(snap)&&state.lastReport===report;if(!valid()||!report)return;
     const text = generatePlainTextReport();
     const fileName = `NeoScanAI_Report_${state.currentDocName.replace(/[^a-zA-Z0-9а-яА-Я_-]/g, '_')}.txt`;
     try {
@@ -74,21 +84,23 @@ async function nativeShareReportFile() {
     if(valid())downloadTextReport();
 }
 function downloadTextReport() {
-    if(accountSwitchPending||!state.lastReport)return;
+    if(!documentSnapshotCurrent(documentSnapshot())||!state.lastReport)return;
     const blob = new Blob([generatePlainTextReport()], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob); const a = document.createElement('a');
     a.href = url; a.download = `NeoScanAI_Report_${Date.now()}.txt`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
     showToast('Отчет сохранен в формате .txt', 'success');
 }
 async function copyShareUrl() {
-    const snap=documentSnapshot(),valid=()=>documentSnapshotCurrent(snap);if(!valid())return;
-    const ok = await reliableCopy(document.getElementById('share-url-input').value,valid);
+    const payload=sharePayload;if(!payload)return;
+    const valid=()=>sharePayload===payload&&documentSnapshotCurrent(payload.snap);
+    if(!valid()){invalidateSharePayload();return;}
+    const ok = await reliableCopy(payload.url,valid);
     if(valid())showToast(ok ? 'Ссылка скопирована!' : 'Скопируйте ссылку вручную.', ok ? 'success' : 'warning');
 }
 async function copyJsonReport() {
-    if (!state.lastReport) return;
-    const snap=documentSnapshot(),valid=()=>documentSnapshotCurrent(snap);if(!valid())return;
-    const ok = await reliableCopy(JSON.stringify(state.lastReport, null, 2),valid);
+    const report=state.lastReport;if(!report)return;
+    const snap=documentSnapshot(),valid=()=>documentSnapshotCurrent(snap)&&state.lastReport===report;if(!valid())return;
+    const ok = await reliableCopy(JSON.stringify(report, null, 2),valid);
     if(valid())showToast(ok ? 'JSON-отчет скопирован' : 'Ошибка копирования', ok ? 'success' : 'warning');
 }
 async function reliableCopy(text,valid=(()=>{const snap=workspaceSnapshot();return ()=>workspaceSnapshotCurrent(snap);})()) {

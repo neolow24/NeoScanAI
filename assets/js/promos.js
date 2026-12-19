@@ -79,12 +79,20 @@ async function saveCreditPromo(event) {
     }
 }
 
+let redeemOperations=new WeakMap();
+function invalidateRedeemPromo(){
+    redeemOperations=new WeakMap();
+    for(const form of document.querySelectorAll?.('form[data-on-submit="redeem-credit-promo"]')||[]){
+        form.reset?.();if(form.elements?.code)form.elements.code.value='';
+        const button=form.querySelector?.('button[type="submit"]');if(button)button.disabled=false;
+    }
+}
 async function redeemCreditPromo(event) {
     event.preventDefault();
     const form = event.target;
     const button = form.querySelector('button[type="submit"]');
     if (button.disabled || !currentUser || accountSwitchPending) return;
-    const snap=accountSnapshot(),creditOp=beginCreditOperation(snap);
+    const snap=accountSnapshot(),creditOp=beginCreditOperation(snap),op={};redeemOperations.set(form,op);
     button.disabled = true;
     try {
         const { data, error } = await sb.rpc('redeem_credit_promo', { p_code: form.elements.code.value });
@@ -97,6 +105,6 @@ async function redeemCreditPromo(event) {
         applySessionCredits(snap,data.credits,creditOp);
         showToast(`Начислено: +${data.added} кредитов`, 'success');
     } catch{if(accountSnapshotCurrent(snap)){markCreditReconcile(snap);showToast('Не удалось применить промокод','warning');}}finally {
-        finishCreditOperation(creditOp);button.disabled = false;
+        finishCreditOperation(creditOp);if(redeemOperations.get(form)===op){redeemOperations.delete(form);button.disabled=false;}
     }
 }

@@ -16,7 +16,10 @@ function clearTeacherSubmissionDetails(){
     const dialog=document.getElementById('submission-dialog');if(dialog?.open)dialog.close();
     for(const id of ['submission-dialog-title','submission-dialog-work','submission-dialog-answers']){const el=document.getElementById(id);if(el)el.textContent='';}
     if(typeof closeTaskImageLightbox==='function')closeTaskImageLightbox();
-    if(typeof state!=='undefined'&&(state.teacherDerived||state.currentDocName==='Работа из комнаты')&&typeof resetPrivateWorkspace==='function')resetPrivateWorkspace({preserveAccount:true});
+    if(typeof state!=='undefined'){
+        if(state.teacherDerived&&typeof resetPrivateWorkspace==='function')resetPrivateWorkspace({preserveAccount:true});
+        else if(typeof invalidateDocumentArtifacts==='function')invalidateDocumentArtifacts();
+    }
 }
 
 const classroomState = {

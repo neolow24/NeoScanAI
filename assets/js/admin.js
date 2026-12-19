@@ -123,7 +123,8 @@ function renderAdminUsersTable() {
 async function adminModifyUser(targetUserId, delta, newRole, newIsAdmin = null) {
     if(!sb||!currentUser||accountSwitchPending||!currentProfile?.is_admin||(newIsAdmin!==null&&!currentProfile?.is_super_admin))return;
     const snapshot=privilegedSnapshot();
-    const creditOp=targetUserId===snapshot.uid?beginCreditOperation(snapshot):null;
+    const self=targetUserId===snapshot.uid,roleOp=self?beginRoleMutation(snapshot):null;
+    const creditOp=self?beginCreditOperation(snapshot):null;
     try{const { data, error } = await sb.rpc('admin_update_user', {
         target_user_id: targetUserId,
         credits_delta: delta,
@@ -139,12 +140,16 @@ async function adminModifyUser(targetUserId, delta, newRole, newIsAdmin = null) 
     if (targetUserId === currentUser.id) {
         profileLoadGeneration++;
         applySessionCredits(snapshot,data.credits,creditOp);
-        applyAccountProfile({...currentProfile,role:data.role,is_admin:data.is_admin});
+        if(roleMutationCurrent(roleOp)){
+            const next={...currentProfile,role:data.role,is_admin:data.is_admin};
+            applyAccountProfile(roleMutations.size>1?restrictPendingRoleGrant(next):next);
+        }
+        markCreditReconcile(snapshot);
     }
 
     showToast('Данные пользователя обновлены', 'success');
     await loadAdminUsers();
-    }catch(error){if(adminAccessCurrent(snapshot))showToast('Ошибка обновления','warning');if(creditOp)markCreditReconcile(snapshot);}finally{finishCreditOperation(creditOp);}
+    }catch(error){if(adminAccessCurrent(snapshot))showToast('Ошибка обновления','warning');if(creditOp)markCreditReconcile(snapshot);}finally{finishRoleMutation(roleOp);finishCreditOperation(creditOp);}
 }
 
 function adminToggleAdmin(targetUserId, makeAdmin, email) {

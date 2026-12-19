@@ -114,7 +114,7 @@ function writeCachedAnalysis(cacheKey, entry) {
 
 async function runAnalysis(mode = state.config.mode) {
     const snap=workspaceSnapshot();if(!workspaceSnapshotCurrent(snap))return;
-    const docSnap=documentSnapshot();
+    const docSnap=documentSnapshot();if(!documentSnapshotCurrent(docSnap)){invalidateDocumentArtifacts();return;}
     const rawText = document.getElementById('source-input').value;
     if (!rawText || rawText.trim().length < 12) return showToast('Введите текст или программный код (минимум 12 символов).', 'warning');
 
@@ -124,6 +124,7 @@ async function runAnalysis(mode = state.config.mode) {
 
     const run = { text: rawText, docId: state.currentDocId, docName: state.currentDocName, mode, finished: false };
     state.analysisRun = run;
+    if(typeof invalidateSharePayload==='function')invalidateSharePayload();
     state.lastReport = null;
     state.segmentFilter = 'all';
     const loading = document.getElementById('loading-panel');
@@ -182,7 +183,7 @@ async function runAnalysis(mode = state.config.mode) {
             bar.style.width = '65%';
 
             const { _serverCredits, _billingUserId, ...llmJson } = await fetchCloudAnalysis(payloadText,effectiveMode,snap,docSnap);
-            if(!documentSnapshotCurrent(docSnap)||state.analysisRun!==run)return;
+            if(!documentSnapshotCurrent(docSnap)||state.analysisRun!==run){if(state.analysisRun===run)invalidateDocumentArtifacts();return;}
             report = reconcileExternalReport(llmJson, rawText);
             usedCloud = true;
 
@@ -195,7 +196,7 @@ async function runAnalysis(mode = state.config.mode) {
 
             engineLabel = cloudModes[effectiveMode] ? `${cloud.name} (-${cloud.price} кред.)` : `API: ${state.config.model}`;
         } catch (err) {
-            if (!documentSnapshotCurrent(docSnap)||state.analysisRun !== run) return;
+            if (!documentSnapshotCurrent(docSnap)||state.analysisRun !== run){if(state.analysisRun===run)invalidateDocumentArtifacts();return;}
             console.error('Cloud AI error:', err);
             const reason = err.name === 'AbortError' ? 'Превышено время ожидания облака' : err.message;
             const modeName = cloud?.name || 'Свой API';
@@ -214,13 +215,14 @@ async function runAnalysis(mode = state.config.mode) {
         report = analyzeLocally(rawText);
     }
 
-    if(documentSnapshotCurrent(docSnap))finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount);
+    if(documentSnapshotCurrent(docSnap))finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount);else if(state.analysisRun===run)invalidateDocumentArtifacts();
 }
 
 function finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount) {
     if (state.analysisRun !== run) return;
     run.finished = true;
     state.lastAnalyzedText = run.text;
+    if(typeof invalidateSharePayload==='function')invalidateSharePayload();
     state.lastReport = report;
     const libItem = state.library.find(x => x.id === run.docId);
     if (libItem) {

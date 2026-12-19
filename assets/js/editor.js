@@ -248,6 +248,7 @@ function switchInputTab(tab) {
 }
 
 function handleEditorInput(userEdit = false) {
+    if(userEdit)invalidateDocumentArtifacts();
     const text = document.getElementById('source-input').value;
     if (userEdit && state.currentDocId?.startsWith('preset_')) {
         state.currentDocId = null;
@@ -390,9 +391,15 @@ function handlePhotoSelected(e) {
 
 // Clear private workspace state, including rendered report data and previews.
 let documentGeneration=0;
-function documentSnapshot(){return {account:workspaceSnapshot(),generation:documentGeneration,teacher:state.teacherDerived||state.currentDocName==='Работа из комнаты',privileged:typeof privilegedAccessGeneration==='number'?privilegedAccessGeneration:0};}
-function documentSnapshotCurrent(s){return workspaceSnapshotCurrent(s.account)&&s.generation===documentGeneration&&(!s.teacher||(currentProfile?.role==='Преподаватель'&&s.privileged===privilegedAccessGeneration));}
-function newWorkspaceDocument(){documentGeneration++;state.teacherDerived=false;}
+function documentSnapshot(){return {account:workspaceSnapshot(),generation:documentGeneration,teacher:state.teacherDerived===true,privileged:privilegedAccessGeneration,text:document.getElementById('source-input')?.value||'',name:state.currentDocName};}
+function documentSnapshotCurrent(s){return workspaceSnapshotCurrent(s.account)&&s.generation===documentGeneration&&s.text===(document.getElementById('source-input')?.value||'')&&s.name===state.currentDocName&&(!s.teacher||(currentProfile?.role==='Преподаватель'&&s.privileged===privilegedAccessGeneration));}
+function invalidateDocumentArtifacts(){
+    documentGeneration++;state.analysisRun=null;state.lastReport=null;state.lastAnalyzedText='';
+    for(const id of ['loading-panel','results-section'])document.getElementById(id)?.classList?.add('hidden');
+    for(const id of ['author-defense-container','highlighted-segments-container','forensics-3part-container','formatting-metrics-list','formatting-summary-box','lexical-tags-container','reverse-qa-container','xai-factors-container','verdict-description','result-meta-line']){const el=document.getElementById(id);if(el)el.textContent='';}
+    if(typeof invalidateSharePayload==='function')invalidateSharePayload();
+}
+function newWorkspaceDocument(){invalidateDocumentArtifacts();state.teacherDerived=false;}
 function resetPrivateWorkspace({preserveAccount=false}={}){
     newWorkspaceDocument();
     state.analysisRun=null;state.lastReport=null;state.lastAnalyzedText='';state.currentDocId=null;
