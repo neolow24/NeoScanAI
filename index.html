@@ -34,6 +34,7 @@
     <!-- Конфигурация Tailwind CSS и светлой/темной темы -->
     <script src="assets/js/theme.js"></script>
     <link rel="stylesheet" href="assets/css/site.css?v=teacher-guide-v1">
+    <link rel="stylesheet" href="assets/assignment-document.css?v=1">
 </head>
 <body class="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 dark:bg-obsidian-bg dark:text-zinc-100 transition-colors duration-200 selection:bg-indigo-100 selection:text-indigo-900 dark:selection:bg-indigo-500/30 dark:selection:text-indigo-200">
 
@@ -899,7 +900,7 @@
                                 </button>
                                 <span id="room-task-file-count" class="text-xs text-slate-500">0/5</span>
                             </div>
-                            <p class="text-[11px] text-slate-500 dark:text-zinc-400">PDF, DOCX, XLSX, PPTX, TXT, JPG, PNG, WEBP · до 10 МБ каждый. Для строгого экзамена рекомендуем PDF: оригиналы можно скачать до старта, Word и Excel доступны также в упрощённом просмотре.</p>
+                            <p class="text-[11px] text-slate-500 dark:text-zinc-400">PDF, DOCX, XLSX, PPTX, TXT, JPG, PNG, WEBP · до 10 МБ каждый. Для строгого экзамена рекомендуем PDF: оригиналы можно скачать до старта, Word и Excel можно просмотреть в документном режиме внутри сайта.</p>
                             <div id="room-task-files-list" class="space-y-1.5"></div>
                         </div>
                     </form>
@@ -1206,7 +1207,7 @@
     </section>
 
     <!-- ЛАЙТБОКС ДЛЯ УВЕЛИЧЕНИЯ ФОТО ЗАДАНИЯ (ВНУТРИ СТРАНИЦЫ, БЕЗ СРАБАТЫВАНИЯ АНТИЧИТА) -->
-    <dialog id="task-file-preview" class="w-[94vw] max-w-4xl max-h-[90vh] rounded-2xl bg-white dark:bg-obsidian-card text-slate-900 dark:text-zinc-100 p-0 border border-slate-200 dark:border-obsidian-border backdrop:bg-black/70">
+    <dialog id="task-file-preview" class="w-[94vw] max-w-6xl max-h-[94vh] rounded-2xl bg-white dark:bg-obsidian-card text-slate-900 dark:text-zinc-100 p-0 border border-slate-200 dark:border-obsidian-border backdrop:bg-black/70">
         <div class="sticky top-0 bg-white dark:bg-obsidian-card border-b border-slate-200 dark:border-obsidian-border p-3 flex flex-wrap items-center gap-2 justify-between">
             <div id="task-preview-name" class="font-semibold text-sm break-all min-w-0"></div>
             <div class="flex items-center gap-2">
@@ -1218,7 +1219,7 @@
                 <button type="button" data-on-click="close-task-file-preview" class="px-3 py-2 rounded-lg border text-xs">Закрыть</button>
             </div>
         </div>
-        <div id="task-preview-content" class="p-4 overflow-auto max-h-[78vh]"></div>
+        <div id="task-preview-content" class="p-4 overflow-auto max-h-[82vh]"></div>
     </dialog>
 
     <div id="task-image-lightbox" data-on-click="close-lightbox-backdrop" class="fixed inset-0 z-[60] hidden bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4">
@@ -1254,8 +1255,8 @@
     <script src="assets/js/ui.js" defer></script>
     <script src="assets/js/supabase-client.js" defer></script>
     <script src="assets/js/account.js?v=assignment-files-v1" defer></script>
-    <script src="assets/js/classroom.js?v=exam-preparation-v2" defer></script>
-    <script src="assets/js/assignment-files.js?v=exam-preparation-v2" defer></script>
+    <script src="assets/js/classroom.js?v=document-preview-v3" defer></script>
+    <script src="assets/js/assignment-files.js?v=document-preview-v3" defer></script>
     <script src="assets/js/admin.js?v=cabinet-v3" defer></script>
     <script src="assets/js/promos.js" defer></script>
     <script src="assets/js/events.js?v=exam-preparation-v2" defer></script>

@@ -16,6 +16,7 @@ const studentTaskFileRequests = new WeakMap();
 function studentTaskFilePending() { const room=classroomState.studentRoom; return !!room && (studentTaskFileRequests.get(room)||0)>0; }
 function taskDownloadAllowed(room,scope) { return scope !== 'student' || !room?.strict_exam || classroomState.preparingExam === true; }
 let taskPdf = null, taskPdfRender = null, taskPreviewUrl = null, taskPdfPage = 1;
+let taskDocumentCancel = null;
 
 function assignmentSnapshot() { return { uid: currentUser?.id, generation: assignmentFileGeneration }; }
 function assignmentSnapshotCurrent(s) { return !!s.uid && s.uid === currentUser?.id && s.generation === assignmentFileGeneration; }
@@ -123,12 +124,15 @@ async function accessTaskFile(event, element, preview = false) {
 }
 function closeTaskFilePreview() {
     taskPreviewGeneration++;
+    if(taskDocumentCancel) { taskDocumentCancel(); taskDocumentCancel=null; }
     if(taskPdfRender) { taskPdfRender.cancel(); taskPdfRender=null; }
     if(taskPdf) { void taskPdf.destroy().catch(()=>{}); taskPdf=null; }
     if(taskPreviewUrl) { URL.revokeObjectURL(taskPreviewUrl); taskPreviewUrl=null; }
     const dialog=document.getElementById('task-file-preview');
     if(dialog?.open) dialog.close();
-    document.getElementById('task-preview-content')?.replaceChildren();
+    const content=document.getElementById('task-preview-content');
+    content?.replaceChildren();
+    content?.classList.remove('task-document-surface');
 }
 async function showTaskFilePreview(f,blob,stillCurrent) {
     closeTaskFilePreview();
@@ -148,32 +152,16 @@ async function showTaskFilePreview(f,blob,stillCurrent) {
     } else if(f.mime===TASK_FILE_TYPES.docx || f.mime===TASK_FILE_TYPES.xlsx) {
         const bytes=await blob.arrayBuffer();
         if(generation!==taskPreviewGeneration || !stillCurrent())return;
-        let value, note;
+        content.classList.add('task-document-surface');
         if(f.mime===TASK_FILE_TYPES.docx) {
-            if(!window.mammoth)throw Error('Word недоступен');
-            const result=await window.mammoth.extractRawText({arrayBuffer:bytes});
-            value=String(result.value||'');
-            note='Текст Word без исходного оформления, изображений и сложных элементов. Для точного вида используйте PDF.';
+            await renderAssignmentWord(bytes,content,dialog,()=>generation===taskPreviewGeneration && stillCurrent());
         } else {
             if(!window.XLSX)throw Error('Excel недоступен');
             const book=window.XLSX.read(bytes,{type:'array',sheetRows:201,cellFormula:false,cellHTML:false});
-            const blocks=[];
-            for(const name of book.SheetNames.slice(0,10)){
-                const sheet=book.Sheets[name];
-                if(!sheet?.['!ref'])continue;
-                const range=window.XLSX.utils.decode_range(sheet['!ref']);
-                range.e.r=Math.min(range.e.r,range.s.r+199);
-                range.e.c=Math.min(range.e.c,range.s.c+29);
-                const rows=window.XLSX.utils.sheet_to_json(sheet,{header:1,range,raw:false,defval:''});
-                blocks.push(name+'\n'+rows.map(row=>row.join('\t')).join('\n'));
-            }
-            value=blocks.join('\n\n');
-            note='Упрощённый просмотр Excel: до 10 листов, 200 строк и 30 столбцов на лист, без исходного оформления и диаграмм.';
+            if(generation!==taskPreviewGeneration || !stillCurrent())return;
+            renderAssignmentWorkbook(book,content);
+            dialog.showModal();
         }
-        if(generation!==taskPreviewGeneration || !stillCurrent())return;
-        const msg=document.createElement('p');msg.className='text-xs text-amber-600 dark:text-amber-300 mb-3';msg.textContent=note;
-        const pre=document.createElement('pre');pre.className='whitespace-pre-wrap break-words text-sm';pre.textContent=value.slice(0,500000)+(value.length>500000?'\n… Предпросмотр ограничен.':'');
-        content.append(msg,pre);dialog.showModal();
     } else if(f.mime==='text/plain') {
         const value=await blob.text();
         if(generation!==taskPreviewGeneration || !stillCurrent())return;
@@ -183,6 +171,78 @@ async function showTaskFilePreview(f,blob,stillCurrent) {
         taskPreviewUrl=URL.createObjectURL(blob);
         const img=document.createElement('img');img.src=taskPreviewUrl;img.alt=f.name;img.className='max-w-full max-h-[70vh] object-contain mx-auto';content.appendChild(img);dialog.showModal();
     }
+}
+// The Word renderer is isolated from the app, its auth session and the network.
+function renderAssignmentWord(bytes,content,dialog,stillCurrent) {
+    return new Promise((resolve,reject)=>{
+        const frame=document.createElement('iframe');
+        frame.className='assignment-word-frame';
+        frame.title='Просмотр документа Word';
+        frame.setAttribute('sandbox','allow-scripts');
+        frame.referrerPolicy='no-referrer';
+        const status=document.createElement('p');
+        status.className='assignment-preview-status';
+        status.textContent='Открываем документ…';
+        let done=false, sent=false;
+        const cleanup=()=>{window.removeEventListener('message',onMessage);clearTimeout(timer);if(taskDocumentCancel===cancel)taskDocumentCancel=null;};
+        const finish=(error)=>{if(done)return;done=true;cleanup();if(error){frame.remove();status.textContent='Не удалось открыть Word. Попросите преподавателя предоставить PDF.';reject(error);}else resolve();};
+        const cancel=()=>finish();
+        const onMessage=(event)=>{
+            if(event.source!==frame.contentWindow || event.origin!=='null' || !event.data || !stillCurrent())return;
+            if(event.data.type==='neoscan-document-ready' && !sent) {
+                sent=true;
+                frame.contentWindow.postMessage({type:'neoscan-document-render',bytes},'*',[bytes]);
+            } else if(event.data.type==='neoscan-document-rendered' && sent) {
+                status.remove();finish();
+            } else if(event.data.type==='neoscan-document-error') {
+                finish(Error('Не удалось отобразить документ Word'));
+            }
+        };
+        const timer=setTimeout(()=>finish(Error('Время ожидания Word истекло')),30000);
+        taskDocumentCancel=cancel;
+        window.addEventListener('message',onMessage);
+        frame.src='assets/assignment-document.html?v=1';
+        content.append(status,frame);
+        dialog.showModal();
+    });
+}
+
+function renderAssignmentWorkbook(book,content) {
+    const names=book.SheetNames.slice(0,10);
+    const shell=document.createElement('div');shell.className='assignment-sheet-shell';
+    const bar=document.createElement('div');bar.className='assignment-sheet-bar';
+    const label=document.createElement('strong');label.textContent='Книга Excel';
+    const note=document.createElement('span');note.textContent='Просмотр: до 10 листов, 200 строк и 30 столбцов';
+    bar.append(label,note);
+    const tabs=document.createElement('div');tabs.className='assignment-sheet-tabs';
+    const scroller=document.createElement('div');scroller.className='assignment-sheet-scroll';
+    const select=(name)=>{
+        const sheet=book.Sheets[name];
+        scroller.replaceChildren();
+        for(const button of tabs.children)button.setAttribute('aria-pressed',String(button.textContent===name));
+        if(!sheet?.['!ref']){const p=document.createElement('p');p.textContent='Пустой лист';scroller.appendChild(p);return;}
+        const range=window.XLSX.utils.decode_range(sheet['!ref']);
+        range.e.r=Math.min(range.e.r,range.s.r+199);
+        range.e.c=Math.min(range.e.c,range.s.c+29);
+        const table=document.createElement('table');table.className='assignment-sheet-table';
+        const head=table.createTHead().insertRow();
+        const corner=document.createElement('th');head.appendChild(corner);
+        for(let col=range.s.c;col<=range.e.c;col++){const th=document.createElement('th');th.scope='col';th.textContent=window.XLSX.utils.encode_col(col);head.appendChild(th);}
+        const body=table.createTBody();
+        for(let row=range.s.r;row<=range.e.r;row++){
+            const tr=body.insertRow();
+            const number=document.createElement('th');number.scope='row';number.textContent=String(row+1);tr.appendChild(number);
+            for(let col=range.s.c;col<=range.e.c;col++){
+                const td=tr.insertCell(), cell=sheet[window.XLSX.utils.encode_cell({r:row,c:col})];
+                td.textContent=String(cell?.w ?? cell?.v ?? '').slice(0,10000);
+                if(cell?.t==='n')td.classList.add('number');
+            }
+        }
+        scroller.appendChild(table);
+    };
+    for(const name of names){const button=document.createElement('button');button.type='button';button.textContent=name;button.addEventListener('click',()=>select(name));tabs.appendChild(button);}
+    shell.append(bar,scroller,tabs);content.appendChild(shell);
+    if(names.length)select(names[0]);
 }
 async function renderTaskPdfPage(delta) {
     if(!taskPdf || taskPdfRender) return;

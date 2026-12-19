@@ -1,0 +1,31 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const root=path.join(__dirname,'..');
+const script=fs.readFileSync(path.join(root,'assets/js/assignment-files.js'),'utf8');
+test('Word renderer sandbox, CSP and pinned dependencies',()=>{
+ const raw=fs.readFileSync(path.join(root,'assets/assignment-document.html'),'utf8'), source=fs.readFileSync(path.join(root,'assets/js/assignment-document.js'),'utf8');
+ assert.match(raw,/connect-src 'none'/);assert.match(raw,/frame-src 'none'/);
+ assert.match(raw,/docx-preview@0\.4\.1/);assert.match(raw,/jszip@3\.10\.1/);
+ assert.equal((raw.match(/integrity="sha384-/g)||[]).length,2);
+ assert.match(source,/renderAltChunks:false/);assert.match(source,/event\.source!==window\.parent/);
+ assert.match(source,/event\.origin!==parentOrigin/);assert.match(source,/removeAttribute\('href'\)/);
+});
+test('parent transfers bytes only to the sandboxed frame and accepts only its opaque origin',async()=>{
+ const listeners=new Map(),messages=[],nodes=[];
+ const frameWindow={postMessage:(...a)=>messages.push(a)};
+ const make=tag=>({tag,attrs:{},setAttribute(k,v){this.attrs[k]=v},remove(){this.removed=true},contentWindow:tag==='iframe'?frameWindow:null});
+ const ctx=vm.createContext({document:{getElementById:()=>null,createElement:tag=>{const n=make(tag);nodes.push(n);return n}},window:{addEventListener:(t,fn)=>listeners.set(t,fn),removeEventListener:t=>listeners.delete(t)},setTimeout:()=>123,clearTimeout:()=>{}});
+ vm.runInContext(script,ctx);
+ const content={append(){}},dialog={showModal(){}};ctx.content=content;ctx.dialog=dialog;
+ const pending=vm.runInContext('renderAssignmentWord(new ArrayBuffer(12),content,dialog,()=>true)',ctx);
+ const receive=listeners.get('message');
+ assert.equal(nodes[0].attrs.sandbox,'allow-scripts');
+ receive({source:{},origin:'null',data:{type:'neoscan-document-ready'}});
+ receive({source:frameWindow,origin:'https://example.com',data:{type:'neoscan-document-ready'}});
+ assert.equal(messages.length,0);
+ receive({source:frameWindow,origin:'null',data:{type:'neoscan-document-ready'}});
+ assert.equal(messages.length,1);assert.equal(messages[0][0].bytes.byteLength,12);
+ receive({source:frameWindow,origin:'null',data:{type:'neoscan-document-ready'}});
+ assert.equal(messages.length,1);
+ receive({source:frameWindow,origin:'null',data:{type:'neoscan-document-rendered'}});
+ await pending;assert.equal(listeners.has('message'),false);
+});

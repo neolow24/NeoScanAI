@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js https://cdn.jsdelivr.net/npm/docx-preview@0.4.1/dist/docx-preview.min.js; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Просмотр Word</title>
+<style>
+html,body{margin:0;min-height:100%;background:#dfe3e8;color:#202124}
+body{font-family:Arial,sans-serif}
+#word-status{padding:18px;text-align:center;color:#4b5563;font-size:13px}
+#word-document{overflow:auto;min-height:90vh}
+#word-document .docx-wrapper{background:#dfe3e8;padding:16px 12px;min-width:max-content}
+#word-document .docx-wrapper>section.docx{box-shadow:0 2px 12px #1f293733;margin-bottom:16px;background:white;color:#111827}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/docx-preview@0.4.1/dist/docx-preview.min.js" integrity="sha384-DifWB1GSGsQgwTegPEbGdEMnGZpmfhUsx9A3WuHv+rfQVCFXMhawW/v4AZcP1FzL" crossorigin="anonymous" defer></script>
+<script src="js/assignment-document.js?v=1" defer></script>
+</head>
+<body><div id="word-status" role="status">Загрузка документа…</div><main id="word-document"></main></body>
+</html>

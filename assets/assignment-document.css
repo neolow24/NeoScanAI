@@ -1,0 +1,17 @@
+#task-preview-content.task-document-surface{padding:0;background:#dfe3e8;color:#172033}
+.assignment-word-frame{width:100%;height:min(76vh,900px);display:block;border:0;background:#dfe3e8}
+.assignment-preview-status{padding:10px;text-align:center;font-size:12px;color:#475569;background:#edf0f4}
+.assignment-sheet-shell{background:#f1f5f3;color:#18251d;display:flex;flex-direction:column;min-height:200px}
+.assignment-sheet-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;background:#176b43;color:#fff;font-size:12px}
+.assignment-sheet-bar span{opacity:.86}
+.assignment-sheet-scroll{overflow:auto;max-height:65vh;background:#fff}
+.assignment-sheet-scroll p{padding:16px}
+.assignment-sheet-table{border-collapse:separate;border-spacing:0;min-width:100%;font:13px Arial,sans-serif;background:white;color:#18251d}
+.assignment-sheet-table th,.assignment-sheet-table td{border-right:1px solid #d8dfe0;border-bottom:1px solid #d8dfe0;padding:6px 10px;white-space:pre-wrap;overflow-wrap:anywhere;min-width:95px}
+.assignment-sheet-table th{background:#edf1ef;font-weight:500;text-align:center;color:#435249;position:sticky;top:0;z-index:1}
+.assignment-sheet-table tbody th{left:0;top:auto;min-width:42px;width:42px}
+.assignment-sheet-table thead th:first-child{left:0;z-index:2;min-width:42px}
+.assignment-sheet-table td.number{text-align:right;font-variant-numeric:tabular-nums}
+.assignment-sheet-tabs{display:flex;overflow:auto;gap:4px;padding:7px 10px;border-top:1px solid #cbd5ce;background:#edf1ef}
+.assignment-sheet-tabs button{border:1px solid transparent;padding:7px 14px;border-radius:5px;white-space:nowrap;font-size:12px;color:#244a35}
+.assignment-sheet-tabs button[aria-pressed=true]{background:#fff;border-color:#cbd5ce;font-weight:600;border-bottom:2px solid #176b43}
