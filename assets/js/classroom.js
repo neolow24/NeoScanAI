@@ -1,6 +1,14 @@
 // =========================================================================
 const ASSIGNMENT_IMAGES_BUCKET = 'assignment-images';
-let studentRoomLookupGeneration = 0;
+let studentRoomLookupGeneration = 0,teacherSubmissionGeneration=0;
+function teacherCurrent(s){return privilegedSnapshotCurrent(s)&&currentProfile?.role==='Преподаватель';}
+function clearTeacherSubmissionDetails(){
+    teacherSubmissionGeneration++;
+    const dialog=document.getElementById('submission-dialog');if(dialog?.open)dialog.close();
+    for(const id of ['submission-dialog-title','submission-dialog-work','submission-dialog-answers']){const el=document.getElementById(id);if(el)el.textContent='';}
+    if(typeof closeTaskImageLightbox==='function')closeTaskImageLightbox();
+    if(typeof state!=='undefined'&&state.currentDocName==='Работа из комнаты'&&typeof resetPrivateWorkspace==='function')resetPrivateWorkspace({preserveAccount:true});
+}
 
 const classroomState = {
     teacherRooms: [],
@@ -56,13 +64,14 @@ async function taskImageUrl(path) {
 
 async function openTeacherRoomPhoto(e, idx) {
     e.stopPropagation();
+    const snap=privilegedSnapshot();if(!teacherCurrent(snap))return;
     const url = await taskImageUrl(classroomState.teacherRooms[idx]?.task_image_path);
-    if (url) openTaskImageLightbox(url);
+    if (url&&teacherCurrent(snap)) openTaskImageLightbox(url);
 }
 
 async function createAssignmentRoom(e) {
     e.preventDefault();
-    if (!sb || !currentUser || currentProfile?.role !== 'Преподаватель') return showToast('Войдите в аккаунт преподавателя', 'warning');
+    if (!sb || !currentUser || (typeof accountSwitchPending!=='undefined'&&accountSwitchPending) || currentProfile?.role !== 'Преподаватель') return showToast('Войдите в аккаунт преподавателя', 'warning');
     if (assignmentUploadPending) return;
     const snapshot = assignmentSnapshot();
     const titleEl = document.getElementById('room-create-title');
@@ -102,7 +111,7 @@ async function createAssignmentRoom(e) {
 }
 
 async function loadTeacherRooms() {
-    if (!sb || !currentUser) return;
+    if (!sb || !currentUser || currentProfile?.role!=='Преподаватель'||(typeof accountSwitchPending!=='undefined'&&accountSwitchPending)) return;
     const userId = currentUser.id;
     const fileSnapshot = assignmentSnapshot();
     const listEl = document.getElementById('teacher-rooms-list');
@@ -156,8 +165,10 @@ async function loadTeacherRooms() {
 }
 
 async function archiveRoom(id) {
+    const snap=privilegedSnapshot();if(!teacherCurrent(snap))return;
     if (!confirm('Убрать комнату из истории и закрыть вход? Сданные работы сохранятся в базе.')) return;
     const { data, error } = await sb.rpc('archive_room', { p_room: id });
+    if(!teacherCurrent(snap))return;
     if (error || !data) return showToast('Не удалось убрать комнату из истории', 'warning');
     if (classroomState.activeRoomId === id) {
         classroomState.activeRoomId = null;
@@ -174,7 +185,9 @@ function submissionStatus(submission) {
 }
 
 async function toggleRoom(id, open) {
-    const { error } = await sb.from('assignments').update({ is_open: open }).eq('id', id);
+    const snap=privilegedSnapshot();if(!teacherCurrent(snap))return;
+    const { error } = await sb.from('assignments').update({ is_open: open }).eq('id', id).eq('teacher_id',snap.uid);
+    if(!teacherCurrent(snap))return;
     if (error) return showToast(error.message, 'warning');
     await loadTeacherRooms();
 }
@@ -186,7 +199,8 @@ async function copyRoomLink(code) {
 }
 
 async function loadRoomSubmissions(roomId, title, code) {
-    if (!sb) return;
+    const snap=privilegedSnapshot();if(!sb||!teacherCurrent(snap))return;
+    const generation=++teacherSubmissionGeneration;classroomState.activeSubmissions=[];
     classroomState.activeRoomId = roomId;
     classroomState.activeRoomMeta = { id: roomId, title, code };
     const panel = document.getElementById('teacher-submissions-panel');
@@ -201,7 +215,7 @@ async function loadRoomSubmissions(roomId, title, code) {
         .eq('assignment_id', roomId)
         .order('created_at', { ascending: false });
 
-    if (classroomState.activeRoomId !== roomId) return;
+    if (!teacherCurrent(snap)||generation!==teacherSubmissionGeneration||classroomState.activeRoomId !== roomId) return;
     if (error) {
         tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-rose-600">${escapeHtml(error.message)}</td></tr>`;
         return;
@@ -231,6 +245,7 @@ async function loadRoomSubmissions(roomId, title, code) {
 }
 
 function openSubmissionDetails(idx) {
+    if(!teacherCurrent(privilegedSnapshot()))return;
     const sub = classroomState.activeSubmissions[idx];
     if (!sub) return;
     const dialog = document.getElementById('submission-dialog');
@@ -247,6 +262,7 @@ function openSubmissionDetails(idx) {
 }
 
 function analyzeCurrentSubmission() {
+    if(!teacherCurrent(privilegedSnapshot()))return;
     const dialog = document.getElementById('submission-dialog');
     state.currentDocId = null;
     state.currentDocName = 'Работа из комнаты';
@@ -316,6 +332,7 @@ function downloadExcelFallbackCsv(rows, baseFileName) {
 }
 
 function exportRoomSubmissionsExcel() {
+    if(!teacherCurrent(privilegedSnapshot()))return;
     const subs = classroomState.activeSubmissions || [];
     const meta = classroomState.activeRoomMeta || { title: 'Комната', code: 'ROOM' };
     if (!subs.length) {
@@ -358,7 +375,7 @@ function exportRoomSubmissionsExcel() {
 }
 
 async function exportAllTeacherRoomsExcel() {
-    if (!sb || !currentUser) return showToast('Войдите в аккаунт преподавателя', 'warning');
+    const snap=privilegedSnapshot();if(!sb||!teacherCurrent(snap))return;
     const rooms = classroomState.teacherRooms || [];
     if (!rooms.length) {
         return showToast('У вас пока нет созданных комнат', 'warning');
@@ -377,6 +394,7 @@ async function exportAllTeacherRoomsExcel() {
             .in('assignment_id', roomIds)
             .order('created_at', { ascending: false });
 
+        if(!teacherCurrent(snap))return;
         if (error) throw error;
         if (!data || !data.length) {
             return showToast('По вашим комнатам еще нет сданных работ', 'warning');
@@ -429,7 +447,7 @@ async function exportAllTeacherRoomsExcel() {
         window.XLSX.writeFile(wb, `${baseFileName}.xlsx`);
         showToast(`Скачан общий Excel-отчет (${rows.length} раб. из ${rooms.length} комн.)`, 'success');
     } catch (err) {
-        showToast(`Ошибка выгрузки Excel: ${err.message}`, 'warning');
+        if(teacherCurrent(snap))showToast(`Ошибка выгрузки Excel: ${err.message}`, 'warning');
     } finally {
         if (btn) btn.disabled = false;
     }

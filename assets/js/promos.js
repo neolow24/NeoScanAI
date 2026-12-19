@@ -83,19 +83,18 @@ async function redeemCreditPromo(event) {
     event.preventDefault();
     const form = event.target;
     const button = form.querySelector('button[type="submit"]');
-    if (button.disabled || !currentUser) return;
-    const userId = currentUser.id;
+    if (button.disabled || !currentUser || accountSwitchPending) return;
+    const snap=accountSnapshot();
     button.disabled = true;
     try {
         const { data, error } = await sb.rpc('redeem_credit_promo', { p_code: form.elements.code.value });
-        if (currentUser?.id !== userId) return;
+        if (!accountSnapshotCurrent(snap)) return;
         if (error || data?.error || !Number.isInteger(data?.added)) {
             showToast(error?.message || data?.error || 'Промокод недоступен', 'warning');
             return;
         }
         form.reset();
-        if (currentProfile) currentProfile.credits = data.credits;
-        updateCreditsUI();
+        applySessionCredits(snap,data.credits);
         showToast(`Начислено: +${data.added} кредитов`, 'success');
     } finally {
         button.disabled = false;

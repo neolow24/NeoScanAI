@@ -61,6 +61,7 @@ function persistLibrary() {
 }
 
 async function clearAccountLibrary() {
+    if(accountSwitchPending)return;
     if (!sb || !currentUser) {
         showToast('Войдите в аккаунт для управления своей Медиатекой', 'warning');
         return;
@@ -68,18 +69,14 @@ async function clearAccountLibrary() {
     if (!state.library.length) return;
     if (!confirm('Очистить все сохраненные файлы из Медиатеки вашего аккаунта?')) return;
 
-    const { error } = await sb
-        .from('user_documents')
-        .delete()
-        .eq('user_id', currentUser.id);
+    const snap=accountSnapshot();state.library=[];state.currentDocId=null;renderLibrary();
+    let error;try{({error}=await queueLibraryMutation(snap,()=>sb.from('user_documents').delete().eq('user_id',snap.uid)));}catch(err){error=err;}
+    if(!accountSnapshotCurrent(snap))return;
 
     if (error) {
         showToast(`Ошибка очистки Медиатеки: ${error.message}`, 'warning');
         return;
     }
-    state.library = [];
-    state.currentDocId = null;
-    renderLibrary();
     showToast('Личная Медиатека аккаунта очищена', 'info');
 }
 
@@ -188,6 +185,7 @@ function deleteLibraryItem(e, id) {
 }
 
 function saveCurrentToLibrary() {
+    if(accountSwitchPending)return;
     if (!sb || !currentUser) {
         showToast('Войдите в аккаунт, чтобы сохранять файлы в личную Медиатеку', 'warning');
         openAccountEntry();
@@ -288,7 +286,9 @@ function handleFilesSelected(e) {
 }
 
 async function processFiles(fileList) {
+    const snap=workspaceSnapshot();if(!workspaceSnapshotCurrent(snap))return;
     for (const file of Array.from(fileList)) {
+        if(!workspaceSnapshotCurrent(snap))return;
         const ext = (file.name.split('.').pop() || 'txt').toLowerCase();
         if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
             switchInputTab('ocr');
@@ -307,9 +307,11 @@ async function processFiles(fileList) {
                 text = await file.text();
             }
         } catch (err) {
+            if(!workspaceSnapshotCurrent(snap))return;
             showToast(`Ошибка чтения ${file.name}: ${err.message}`, 'warning');
             continue;
         }
+        if(!workspaceSnapshotCurrent(snap))return;
         const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
         const newItem = {
             id: 'file_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
@@ -326,7 +328,8 @@ async function processFiles(fileList) {
         document.getElementById('source-input').value = text;
         document.getElementById('current-doc-name').textContent = newItem.name;
     }
-    if (sb && currentUser) persistLibrary();
+    if(!workspaceSnapshotCurrent(snap))return;
+    if (sb && snap.uid) persistLibrary(snap);
     renderLibrary();
     switchInputTab('editor');
     handleEditorInput();
@@ -381,4 +384,18 @@ function handlePhotoSelected(e) {
     const file = e.target.files?.[0];
     if (file) processImageOCR(file, file.name);
     e.target.value = '';
+}
+
+// Clear private workspace state, including rendered report data and previews.
+function resetPrivateWorkspace({preserveAccount=false}={}){
+    state.analysisRun=null;state.lastReport=null;state.lastAnalyzedText='';state.currentDocId=null;
+    state.currentDocName='Ввод из редактора';if(!preserveAccount){state.library=[];state.config.apiKey='';}state.defenseRotation=0;state.segmentFilter='all';state.shareUrlMode='site';
+    if(typeof memoryAnalysisCache!=='undefined')memoryAnalysisCache.clear();
+    for(const id of ['source-input','share-url-input','ocr-camera-input','ocr-gallery-input',...(!preserveAccount?['cfg-apikey']:[])]){const el=document.getElementById(id);if(el)el.value='';}
+    for(const id of ['current-doc-name','result-engine-badge','result-meta-line','author-defense-container','highlighted-segments-container','forensics-3part-container','formatting-metrics-list','formatting-summary-box','lexical-tags-container','reverse-qa-container','xai-factors-container','verdict-description','verdict-pill','score-number','markers-count-pill','privacy-status-pill','detected-kind-pill','sterility-badge','dist-ai-label','dist-human-label','dist-mixed-label','test-conn-status','qrcode-box','ocr-status-label','ocr-percent-label','stat-chars','stat-words','stat-lines']){const el=document.getElementById(id);if(el)el.textContent='';}
+    for(const id of ['results-section','loading-panel','share-modal','ocr-progress-card','settings-modal'])document.getElementById(id)?.classList?.add('hidden');
+    const thumb=document.getElementById('ocr-thumb');if(thumb){if(thumb.dataset?.prevObjectUrl){URL.revokeObjectURL(thumb.dataset.prevObjectUrl);delete thumb.dataset.prevObjectUrl;}thumb.removeAttribute?.('src');}
+    const name=document.getElementById('current-doc-name');if(name)name.textContent=state.currentDocName;
+    const live=document.getElementById('live-type-badge');if(live)live.textContent='Текст';
+    renderLibrary();
 }

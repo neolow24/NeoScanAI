@@ -60,7 +60,11 @@ function compressImageToDataUrl(file, maxSide = 1280, quality = 0.82) {
     });
 }
 
+let ocrGeneration=0;
 async function processImageOCR(file, name) {
+    const snap=workspaceSnapshot(),generation=++ocrGeneration;
+    const valid=()=>workspaceSnapshotCurrent(snap)&&generation===ocrGeneration;
+    if(!valid())return;
     const card = document.getElementById('ocr-progress-card');
     const thumb = document.getElementById('ocr-thumb');
     const statusLbl = document.getElementById('ocr-status-label');
@@ -81,14 +85,9 @@ async function processImageOCR(file, name) {
 
     try {
         // Подтягиваем сессию и профиль, если они еще не загружены
-        if (sb && !currentUser) {
-            try {
-                const { data: { session } } = await sb.auth.getSession();
-                currentUser = session?.user || null;
-            } catch (_) {}
-        }
         if (sb && currentUser && (!currentProfile || typeof currentProfile.credits !== 'number')) {
             await loadUserProfile();
+            if(!valid())return;
         }
 
         let extracted = '';
@@ -100,9 +99,11 @@ async function processImageOCR(file, name) {
                 statusLbl.textContent = `Распознавание через Vision API (${state.config.model || 'custom'})...`;
                 pctLbl.textContent = '45%';
                 bar.style.width = '45%';
-                extracted = await extractTextWithVisionAPI(file);
+                extracted = await extractTextWithVisionAPI(file,snap);
+                if(!valid())return;
                 if (extracted) usedVisionEngine = 'Vision API';
             } catch (vErr) {
+                if(!valid())return;
                 console.warn('Custom Vision API недоступен:', vErr);
                 showToast(`Свой Vision API недоступен (${formatOcrError(vErr)}). Пробуем резерв.`, 'warning');
             }
@@ -124,9 +125,11 @@ async function processImageOCR(file, name) {
                     statusLbl.textContent = 'Распознавание рукописи и текста (Cloud Vision • -1 кред.)...';
                     pctLbl.textContent = '45%';
                     bar.style.width = '45%';
-                    extracted = await extractTextWithCloudVision(file);
+                    extracted = await extractTextWithCloudVision(file,snap);
+                    if(!valid())return;
                     if (extracted) usedVisionEngine = 'Cloud Vision (-1 кред.)';
                 } catch (cErr) {
+                    if(!valid())return;
                     console.warn('Cloud Vision OCR error:', cErr);
                     showToast(`Cloud Vision недоступен (${formatOcrError(cErr)}). Пробуем локальный Tesseract.js.`, 'warning');
                 }
@@ -144,11 +147,12 @@ async function processImageOCR(file, name) {
 
             // Сжатый JPEG защищает Safari/WebKit от переполнения памяти WASM на фото с телефона
             const tesseractInput = await compressImageToDataUrl(file, 1600, 0.9).catch(() => file);
+            if(!valid())return;
             const res = await window.Tesseract.recognize(tesseractInput, 'rus+eng', {
                 workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
                 corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
                 logger: m => {
-                    if (m.status === 'recognizing text') {
+                    if (valid() && m.status === 'recognizing text') {
                         const pct = Math.max(20, Math.round((m.progress || 0) * 100));
                         statusLbl.textContent = 'Локальный OCR (Tesseract rus+eng)...';
                         pctLbl.textContent = `${pct}%`;
@@ -160,6 +164,7 @@ async function processImageOCR(file, name) {
             if (extracted) usedVisionEngine = 'Tesseract.js';
         }
 
+        if(!valid())return;
         if (!extracted || extracted.length < 5) {
             throw new Error('Не удалось распознать читаемый текст на изображении.');
         }
@@ -188,16 +193,18 @@ async function processImageOCR(file, name) {
         state.currentDocName = newItem.name;
         document.getElementById('source-input').value = extracted;
         document.getElementById('current-doc-name').textContent = newItem.name;
-        if (sb && currentUser) persistLibrary();
+        if (sb && snap.uid) persistLibrary(snap);
         renderLibrary();
 
         setTimeout(() => {
+            if(!valid())return;
             switchInputTab('editor');
             handleEditorInput();
             runAnalysis();
         }, 350);
         showToast(`Распознано через ${usedVisionEngine}! Запускаем экспертизу.`, 'success');
     } catch (err) {
+        if(!valid())return;
         const errMsg = formatOcrError(err);
         statusLbl.textContent = 'Ошибка OCR: ' + errMsg;
         pctLbl.textContent = '0%';
@@ -206,13 +213,15 @@ async function processImageOCR(file, name) {
     }
 }
 
-async function extractTextWithCloudVision(file) {
+async function extractTextWithCloudVision(file,snap=workspaceSnapshot()) {
+    requireWorkspace(snap);
     if (!sb) throw new Error('Supabase не подключен');
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session?.access_token) throw new Error('Войдите в аккаунт для Cloud Vision OCR');
+    const { data: { session },error } = await sb.auth.getSession();
+    if(error)throw error;requireSession(snap,session);
 
     const imageBase64 = await compressImageToDataUrl(file, 1280, 0.82);
-    const controller = new AbortController();
+    requireWorkspace(snap);
+    const controller = trackAccountRequest(new AbortController());
     const timeoutId = setTimeout(() => controller.abort(), 45000);
 
     try {
@@ -232,6 +241,7 @@ async function extractTextWithCloudVision(file) {
         });
 
         const rawText = await resp.text();
+        requireWorkspace(snap);
         let data = null;
         try { data = JSON.parse(rawText); } catch (_) {}
 
@@ -240,25 +250,27 @@ async function extractTextWithCloudVision(file) {
         }
 
         if (typeof data?._neoscan?.credits === 'number') {
-            if (!currentProfile) currentProfile = { user_id: currentUser.id };
-            currentProfile.credits = data._neoscan.credits;
-            updateCreditsUI();
+            applySessionCredits(snap,data._neoscan.credits);
         } else {
             await loadUserProfile();
+            if(!valid())return;
         }
 
+        requireWorkspace(snap);
         return String(data?.extractedText || '').replace(/^```[\w]*\n?|\n?```$/g, '').trim();
     } catch (err) {
         if (err?.name === 'AbortError') throw new Error('Таймаут Cloud Vision (45 сек)');
         throw err;
     } finally {
-        clearTimeout(timeoutId);
+        clearTimeout(timeoutId);accountRequestControllers.delete(controller);
     }
 }
 
-async function extractTextWithVisionAPI(file) {
+async function extractTextWithVisionAPI(file,snap=workspaceSnapshot()) {
+    requireWorkspace(snap);
     const imageBase64 = await compressImageToDataUrl(file, 1280, 0.82);
-    const controller = new AbortController();
+    requireWorkspace(snap);
+    const controller = trackAccountRequest(new AbortController());
     const timeoutId = setTimeout(() => controller.abort(), 45000);
 
     try {
@@ -289,6 +301,7 @@ async function extractTextWithVisionAPI(file) {
         }
 
         const data = await resp.json();
+        requireWorkspace(snap);
         return String(data?.choices?.[0]?.message?.content || '')
             .replace(/^```[\w]*\n?|\n?```$/g, '')
             .trim();
@@ -296,6 +309,6 @@ async function extractTextWithVisionAPI(file) {
         if (err?.name === 'AbortError') throw new Error('Таймаут Vision API (45 сек)');
         throw err;
     } finally {
-        clearTimeout(timeoutId);
+        clearTimeout(timeoutId);accountRequestControllers.delete(controller);
     }
 }

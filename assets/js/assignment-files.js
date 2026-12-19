@@ -19,7 +19,7 @@ let taskPdf = null, taskPdfRender = null, taskPreviewUrl = null, taskPdfPage = 1
 let taskDocumentCancel = null;
 
 function assignmentSnapshot() { return { uid: currentUser?.id, generation: assignmentFileGeneration }; }
-function assignmentSnapshotCurrent(s) { return !!s.uid && s.uid === currentUser?.id && s.generation === assignmentFileGeneration; }
+function assignmentSnapshotCurrent(s) { return (typeof accountSwitchPending==='undefined'||!accountSwitchPending)&&!!s.uid && s.uid === currentUser?.id && s.generation === assignmentFileGeneration; }
 function fileExtension(name) { return String(name).split('.').pop().toLowerCase(); }
 function taskFileInfo(file) {
     const name = String(file?.name || '');
@@ -29,7 +29,7 @@ function taskFileInfo(file) {
     return {name,ext,mime,size:file.size};
 }
 function attachTaskFiles(files) {
-    if (!currentUser || currentProfile?.role !== 'Преподаватель' || assignmentUploadPending) return;
+    if ((typeof accountSwitchPending!=='undefined'&&accountSwitchPending)||!currentUser || currentProfile?.role !== 'Преподаватель' || assignmentUploadPending) return;
     let rejected = 0;
     for (const file of files) {
         if (draftTaskFiles.length >= TASK_FILE_LIMIT || !taskFileInfo(file) ||

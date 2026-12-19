@@ -59,6 +59,7 @@ function generatePlainTextReport() {
     return ['VERISCAN AI v5.0 — ОТЧЕТ', `Документ: ${state.currentDocName}`, `Тип: ${r.contentType}`, `Вероятность ИИ: ${r.aiProbability}% (${r.verdictTitle})`, `Обоснование: ${r.verdictSummary}`, '', '--- ВОПРОСЫ ДЛЯ ДОПРОСА АВТОРА ---', ...(r.defenseQuestions || []).map((q, i) => `${i + 1}. [${q.target}] ${q.question}\n   Эталон: ${q.expectedAnswer}`)].join('\n');
 }
 async function nativeShareReportFile() {
+    const snap=workspaceSnapshot();if(!workspaceSnapshotCurrent(snap)||!state.lastReport)return;
     const text = generatePlainTextReport();
     const fileName = `NeoScanAI_Report_${state.currentDocName.replace(/[^a-zA-Z0-9а-яА-Я_-]/g, '_')}.txt`;
     try {
@@ -68,9 +69,10 @@ async function nativeShareReportFile() {
             showToast('Файл отчета отправлен!', 'success'); return;
         }
     } catch (err) { if (err.name === 'AbortError') return; }
-    downloadTextReport();
+    if(workspaceSnapshotCurrent(snap))downloadTextReport();
 }
 function downloadTextReport() {
+    if(accountSwitchPending||!state.lastReport)return;
     const blob = new Blob([generatePlainTextReport()], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob); const a = document.createElement('a');
     a.href = url; a.download = `NeoScanAI_Report_${Date.now()}.txt`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
@@ -104,6 +106,7 @@ function tryRestoreFromShareHash() {
     return false;
 }
 function exportLibraryJson() {
+    if(accountSwitchPending)return;
     const blob = new Blob([JSON.stringify(state.library, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); const a = document.createElement('a');
     a.href = url; a.download = 'neoscan_mediateka.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
@@ -116,13 +119,15 @@ function importLibraryJson(e) {
         showToast('Войдите в аккаунт для импорта в личную Медиатеку', 'warning');
         return;
     }
+    const snap=accountSnapshot();if(!accountSnapshotCurrent(snap))return;
     const reader = new FileReader();
     reader.onload = ev => {
+        if(!accountSnapshotCurrent(snap))return;
         try {
             const data = JSON.parse(ev.target.result);
             if (Array.isArray(data)) {
                 state.library = data.slice(0, 25);
-                persistLibrary();
+                persistLibrary(snap);
                 renderLibrary();
                 closeShareModal();
                 showToast(`Импортировано в ваш аккаунт: ${state.library.length}`, 'success');

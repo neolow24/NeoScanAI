@@ -113,6 +113,7 @@ function writeCachedAnalysis(cacheKey, entry) {
 }
 
 async function runAnalysis(mode = state.config.mode) {
+    const snap=workspaceSnapshot();if(!workspaceSnapshotCurrent(snap))return;
     const rawText = document.getElementById('source-input').value;
     if (!rawText || rawText.trim().length < 12) return showToast('Введите текст или программный код (минимум 12 символов).', 'warning');
 
@@ -156,18 +157,13 @@ async function runAnalysis(mode = state.config.mode) {
 
     // Для Cloud Auto сервер проверяет актуальный баланс перед вызовом модели.
     if (cloudModes[effectiveMode] && !isAuto) {
-        if (sb && !currentUser) {
-            try {
-                const { data: { session } } = await sb.auth.getSession();
-                currentUser = session?.user || null;
-            } catch (_) {}
-        }
         if (!sb || !currentUser) {
             showToast(`Для ${cloud.name} войдите в аккаунт. Используем бесплатный NeoScan Lite.`, 'warning');
             effectiveMode = 'local';
         } else {
             if (!currentProfile || typeof currentProfile.credits !== 'number') {
                 await loadUserProfile();
+                if(!workspaceSnapshotCurrent(snap))return;
             }
             if (currentProfile && typeof currentProfile.credits === 'number' && currentProfile.credits < cloud.price) {
                 showToast(`Для ${cloud.name} нужно ${cloud.price} кредитов. Используем бесплатный NeoScan Lite.`, 'warning');
@@ -184,20 +180,18 @@ async function runAnalysis(mode = state.config.mode) {
             document.getElementById('loading-title').textContent = cloudModes[effectiveMode] ? `Подключение к ${cloud.name}…` : `Запрос к вашему API (${state.config.model})...`;
             bar.style.width = '65%';
 
-            const { _serverCredits, _billingUserId, ...llmJson } = await fetchCloudAnalysis(payloadText, effectiveMode);
+            const { _serverCredits, _billingUserId, ...llmJson } = await fetchCloudAnalysis(payloadText, effectiveMode,snap);
+            if(!workspaceSnapshotCurrent(snap))return;
             report = reconcileExternalReport(llmJson, rawText);
             usedCloud = true;
 
             // Баланс изменяет сервер. Клиент обновляет его отображение.
             if (cloudModes[effectiveMode]) {
                 if (typeof _serverCredits === 'number') {
-                    if (currentUser?.id === _billingUserId) {
-                        if (!currentProfile) currentProfile = { user_id: currentUser.id };
-                        currentProfile.credits = _serverCredits;
-                        updateCreditsUI();
-                    }
+                    if (snap.uid === _billingUserId) applySessionCredits(snap,_serverCredits);
                 } else {
                     await loadUserProfile();
+                    if(!workspaceSnapshotCurrent(snap))return;
                 }
             }
 
@@ -247,16 +241,17 @@ function finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount) {
     renderResults(report, engineLabel, usedCloud, piiMaskedCount);
 }
 
-async function fetchCloudAnalysis(textToSend, mode) {
-    const controller = new AbortController();
+async function fetchCloudAnalysis(textToSend, mode,snap=workspaceSnapshot()) {
+    requireWorkspace(snap);
+    const controller = trackAccountRequest(new AbortController());
     const timeoutId = setTimeout(() => controller.abort(), 45000);
 
     try {
         const cloud = cloudModes[mode];
         if (cloud) {
             if (!sb) throw new Error('Supabase не подключен');
-            const { data: { session } } = await sb.auth.getSession();
-            if (!session?.access_token) throw new Error(`Для ${cloud.name} войдите в аккаунт`);
+            const { data: { session },error } = await sb.auth.getSession();
+            if(error)throw error;requireSession(snap,session);
 
             const isAuto = mode === 'cloud_auto';
             const resp = await fetch(SMOOTH_SERVICE_URL, {
@@ -273,6 +268,7 @@ async function fetchCloudAnalysis(textToSend, mode) {
                 throw new Error('Браузер не получил ответ от Supabase', { cause: error });
             });
 
+            requireWorkspace(snap);
             if (!resp.ok) {
                 const payload = await resp.json().catch(() => null);
                 const message = typeof payload?.error === 'string' ? payload.error : `HTTP ${resp.status}`;
@@ -282,6 +278,7 @@ async function fetchCloudAnalysis(textToSend, mode) {
             }
 
             const rawText = await resp.text();
+            requireWorkspace(snap);
             let content = rawText;
             let serverCredits = null;
             try {
@@ -327,10 +324,11 @@ async function fetchCloudAnalysis(textToSend, mode) {
         });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const data = await resp.json();
+        requireWorkspace(snap);
         const result = extractValidJsonObject(data.choices?.[0]?.message?.content || '');
         if (!Number.isFinite(result.aiProbability) || typeof result.verdictSummary !== 'string') throw new Error('Некорректный отчёт');
         return { aiProbability: result.aiProbability, verdictSummary: result.verdictSummary };
     } finally {
-        clearTimeout(timeoutId);
+        clearTimeout(timeoutId);accountRequestControllers.delete(controller);
     }
 }

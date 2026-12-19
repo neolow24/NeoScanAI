@@ -34,6 +34,7 @@ function toggleKeyVisibility() {
 }
 
 async function testCustomApiConnection() {
+    const snap=workspaceSnapshot();if(!workspaceSnapshotCurrent(snap))return;
     const endpoint = document.getElementById('cfg-endpoint').value.trim();
     const model = document.getElementById('cfg-model').value.trim();
     const apiKey = document.getElementById('cfg-apikey').value.trim();
@@ -42,12 +43,14 @@ async function testCustomApiConnection() {
     statusEl.textContent = 'Проверка...'; statusEl.className = 'text-xs text-slate-500';
     try {
         const resp = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` }, body: JSON.stringify({ model: model || 'gpt-4o-mini', max_tokens: 10, messages: [{ role: 'user', content: 'Say OK' }] }) });
+        if(!workspaceSnapshotCurrent(snap))return;
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         statusEl.textContent = '✅ Соединение установлено!'; statusEl.className = 'text-xs font-semibold text-emerald-600';
-    } catch (err) { statusEl.textContent = `❌ Ошибка: ${err.message}`; statusEl.className = 'text-xs font-semibold text-rose-600'; }
+    } catch (err) { if(!workspaceSnapshotCurrent(snap))return;statusEl.textContent = `❌ Ошибка: ${err.message}`; statusEl.className = 'text-xs font-semibold text-rose-600'; }
 }
 
 function saveSettings() {
+    if(accountSwitchPending)return;
     state.config.mode = document.querySelector('input[name="ai-mode"]:checked')?.value || 'local';
     state.config.provider = document.getElementById('cfg-provider').value;
     state.config.model = document.getElementById('cfg-model').value.trim();
