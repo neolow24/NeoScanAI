@@ -1,14 +1,11 @@
 // =========================================================================
 const ASSIGNMENT_IMAGES_BUCKET = 'assignment-images';
-const MAX_TASK_IMAGE_BYTES = 2 * 1024 * 1024; // 2 МБ
 
 const classroomState = {
     teacherRooms: [],
     activeRoomId: null,
     activeRoomMeta: null,
     activeSubmissions: [],
-    draftTaskImageBlob: null,
-    draftTaskPreviewUrl: null,
     studentRoom: null,
     examSessionId: null,
     submitting: false,
@@ -61,183 +58,51 @@ async function openTeacherRoomPhoto(e, idx) {
     if (url) openTaskImageLightbox(url);
 }
 
-function compressImageToBlob(file, maxSide = 1280, quality = 0.80) {
-    return new Promise((resolve, reject) => {
-        const objectUrl = URL.createObjectURL(file);
-        const img = new Image();
-
-        img.onload = () => {
-            try {
-                let { width, height } = img;
-                if (width > maxSide || height > maxSide) {
-                    const scale = maxSide / Math.max(width, height);
-                    width = Math.max(1, Math.round(width * scale));
-                    height = Math.max(1, Math.round(height * scale));
-                }
-
-                const canvas = document.createElement('canvas');
-                canvas.width = width;
-                canvas.height = height;
-                const ctx = canvas.getContext('2d');
-                if (!ctx) throw new Error('Canvas 2D контекст недоступен');
-
-                ctx.fillStyle = '#FFFFFF';
-                ctx.fillRect(0, 0, width, height);
-                ctx.drawImage(img, 0, 0, width, height);
-
-                canvas.toBlob(blob => {
-                    URL.revokeObjectURL(objectUrl);
-                    if (!blob) return reject(new Error('Не удалось сжать изображение'));
-                    resolve(blob);
-                }, 'image/jpeg', quality);
-            } catch (e) {
-                URL.revokeObjectURL(objectUrl);
-                reject(e);
-            }
-        };
-
-        img.onerror = () => {
-            URL.revokeObjectURL(objectUrl);
-            reject(new Error('Не удалось декодировать изображение'));
-        };
-
-        img.src = objectUrl;
-    });
-}
-
-async function attachRoomTaskPhotoFile(file) {
-    if (!file) return;
-    if (!file.type || !file.type.startsWith('image/')) {
-        return showToast('Выберите изображение (PNG, JPG, WEBP)', 'warning');
-    }
-    try {
-        let blob = await compressImageToBlob(file, 1280, 0.80);
-        if (blob.size > MAX_TASK_IMAGE_BYTES) {
-            blob = await compressImageToBlob(file, 1024, 0.62);
-        }
-        if (blob.size > MAX_TASK_IMAGE_BYTES) {
-            return showToast('Изображение превышает лимит 2 МБ даже после сжатия', 'warning');
-        }
-
-        if (classroomState.draftTaskPreviewUrl) {
-            URL.revokeObjectURL(classroomState.draftTaskPreviewUrl);
-        }
-        const previewUrl = URL.createObjectURL(blob);
-        classroomState.draftTaskImageBlob = blob;
-        classroomState.draftTaskPreviewUrl = previewUrl;
-
-        const wrap = document.getElementById('room-create-photo-preview-wrap');
-        const img = document.getElementById('room-create-photo-preview');
-        const info = document.getElementById('room-create-photo-info');
-        if (img) img.src = previewUrl;
-        if (info) {
-            info.textContent = `${file.name || 'Скриншот'} • ${formatBytes(blob.size)} (Storage)`;
-        }
-        if (wrap) wrap.classList.remove('hidden');
-        lucide.createIcons();
-        showToast('Фото задания подготовлено к загрузке в Storage', 'success');
-    } catch (err) {
-        showToast(`Не удалось обработать фото: ${err.message}`, 'warning');
-    }
-}
-
-function handleRoomTaskPhotoChange(e) {
-    const file = e.target.files?.[0];
-    if (file) attachRoomTaskPhotoFile(file);
-    e.target.value = '';
-}
-
-function clearRoomTaskPhoto() {
-    if (classroomState.draftTaskPreviewUrl) {
-        URL.revokeObjectURL(classroomState.draftTaskPreviewUrl);
-    }
-    classroomState.draftTaskImageBlob = null;
-    classroomState.draftTaskPreviewUrl = null;
-    const input = document.getElementById('room-create-photo');
-    const wrap = document.getElementById('room-create-photo-preview-wrap');
-    const img = document.getElementById('room-create-photo-preview');
-    if (input) input.value = '';
-    if (img) img.src = '';
-    if (wrap) wrap.classList.add('hidden');
-}
-
-async function uploadRoomTaskPhotoToStorage(blob) {
-    if (!sb || !currentUser || !blob) return { path: null };
-    const fileId = typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-    const storagePath = `${currentUser.id}/${fileId}.jpg`;
-
-    const { error: uploadErr } = await sb.storage
-        .from(ASSIGNMENT_IMAGES_BUCKET)
-        .upload(storagePath, blob, {
-            contentType: 'image/jpeg',
-            cacheControl: '3600',
-            upsert: false
-        });
-
-    if (uploadErr) {
-        throw new Error(`Ошибка загрузки фото в Storage: ${uploadErr.message}`);
-    }
-
-    return { path: storagePath };
-}
-
 async function createAssignmentRoom(e) {
     e.preventDefault();
-    if (!sb || !currentUser) return showToast('Войдите в аккаунт преподавателя', 'warning');
-
+    if (!sb || !currentUser || currentProfile?.role !== 'Преподаватель') return showToast('Войдите в аккаунт преподавателя', 'warning');
+    if (assignmentUploadPending) return;
+    const snapshot = assignmentSnapshot();
     const titleEl = document.getElementById('room-create-title');
     const taskEl = document.getElementById('room-create-task');
     const title = titleEl.value.trim();
     const strictExam = document.getElementById('room-strict-exam').checked;
     const taskDescription = (taskEl?.value || '').trim();
-    const timeLimit = parseInt(document.getElementById('room-create-timer').value, 10) || 3;
+    const timeLimit = parseInt(document.getElementById('room-create-timer').value,10)||3;
     const btn = document.getElementById('room-create-btn');
     if (!title) return;
-
-    btn.disabled = true;
-    let uploadedPath = null;
+    const files=[...draftTaskFiles], uploadedPaths=[];
+    btn.disabled=true;assignmentUploadPending=true;renderTaskFileDraft();
+    let inserted=false;
     try {
-        if (classroomState.draftTaskImageBlob) {
-            const uploaded = await uploadRoomTaskPhotoToStorage(classroomState.draftTaskImageBlob);
-            uploadedPath = uploaded.path;
-        }
-
-        const room_code = generateRoomCode();
-        const payload = {
-            teacher_id: currentUser.id,
-            strict_exam: strictExam,
-            title,
-            room_code,
-            time_limit_minutes: timeLimit,
-            task_description: taskDescription || null,
-            task_image_path: uploadedPath
-        };
-
-        const { error } = await sb.from('assignments').insert(payload);
-        if (error) {
-            if (uploadedPath) {
-                await sb.storage.from(ASSIGNMENT_IMAGES_BUCKET).remove([uploadedPath]).catch(() => {});
-            }
-            throw error;
-        }
-
-        titleEl.value = '';
-        if (taskEl) taskEl.value = '';
-        clearRoomTaskPhoto();
-        showToast(`Комната создана! Код: ${room_code}`, 'success');
+        const manifest=await uploadAssignmentFiles(files,snapshot,uploadedPaths);
+        if(!assignmentSnapshotCurrent(snapshot)||currentProfile?.role!=='Преподаватель')return;
+        const room_code=generateRoomCode();
+        const {error}=await sb.from('assignments').insert({
+            teacher_id:snapshot.uid,strict_exam:strictExam,title,room_code,time_limit_minutes:timeLimit,
+            task_description:taskDescription||null,task_image_path:null,task_files:manifest
+        });
+        if(error)throw error;
+        inserted=true;
+        if(!assignmentSnapshotCurrent(snapshot))return;
+        titleEl.value='';if(taskEl)taskEl.value='';clearTaskFiles();
+        showToast(`Комната создана! Код: ${room_code}`,'success');
         await loadTeacherRooms();
-    } catch (err) {
-        showToast(`Ошибка создания комнаты: ${err.message}`, 'warning');
-    } finally {
-        btn.disabled = false;
+    }catch(err){
+        if(assignmentSnapshotCurrent(snapshot))showToast(`Ошибка создания комнаты: ${err.message}`,'warning');
+    }finally{
+        // Storage policy refuses deletion if a room already references these paths.
+        if(!inserted&&uploadedPaths.length&&assignmentSnapshotCurrent(snapshot)){
+            try{await sb.storage.from(ASSIGNMENT_FILES_BUCKET).remove(uploadedPaths);}catch{}
+        }
+        if(assignmentSnapshotCurrent(snapshot)){assignmentUploadPending=false;btn.disabled=false;renderTaskFileDraft();}
     }
 }
 
 async function loadTeacherRooms() {
     if (!sb || !currentUser) return;
     const userId = currentUser.id;
+    const fileSnapshot = assignmentSnapshot();
     const listEl = document.getElementById('teacher-rooms-list');
     const { data, error } = await sb
         .from('assignments')
@@ -246,7 +111,7 @@ async function loadTeacherRooms() {
         .is('archived_at', null)
         .order('created_at', { ascending: false });
 
-    if (currentUser?.id !== userId) return;
+    if (!assignmentSnapshotCurrent(fileSnapshot) || currentProfile?.role !== "Преподаватель") return;
     if (error) {
         listEl.innerHTML = `<div class="text-rose-600 text-[11px]">Ошибка загрузки: ${escapeHtml(error.message)}</div>`;
         return;
@@ -272,6 +137,7 @@ async function loadTeacherRooms() {
                     <div class="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">Код: <strong class="text-indigo-600 dark:text-indigo-400">${escapeHtml(r.room_code)}</strong> • ${Number(r.time_limit_minutes) || 3} мин • ${r.strict_exam ? 'Экзамен' : 'Учебная комната'}</div>
                     ${taskPreview ? `<div class="mt-1.5 text-[11px] text-slate-600 dark:text-zinc-300 bg-slate-50 dark:bg-obsidian-panel/70 border border-slate-200/70 dark:border-obsidian-border rounded-lg px-2 py-1 leading-snug"><span class="font-semibold text-indigo-600 dark:text-indigo-400">Задание:</span> ${escapeHtml(taskPreview)}</div>` : ''}
                     ${hasTaskImage ? `<div class="mt-1.5 flex items-center gap-2"><button type="button" data-on-click="open-teacher-room-photo" data-index="${idx}" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/30 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition"><i data-lucide="image" class="w-3 h-3"></i> Фото задания (просмотр)</button></div>` : ''}
+                    ${roomTaskFiles(r).length ? `<div class="space-y-1.5 mt-2">${taskFileRows(r,"teacher")}</div>` : ""}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                     <button type="button" data-on-click="copy-room-link" data-room-code="${escapeHtml(r.room_code)}" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-obsidian-panel hover:bg-slate-200 dark:hover:bg-zinc-800 text-[11px] font-semibold text-slate-700 dark:text-zinc-200 flex items-center gap-1 transition" title="Копировать ссылку ?room=${escapeHtml(r.room_code)}">
@@ -602,6 +468,10 @@ function resetStudentSessionUI({ preserveRoomCodeInput = false } = {}) {
     if (qContainer) qContainer.innerHTML = '';
 
     closeTaskImageLightbox();
+    closeTaskFilePreview();
+    const taskFiles = document.getElementById('stu-task-files');
+    if (taskFiles) taskFiles.innerHTML = '';
+    document.getElementById('stu-task-files-warning')?.classList.add('hidden');
 
     const taskText = document.getElementById('stu-task-text');
     if (taskText) {
@@ -740,6 +610,8 @@ async function verifyStudentRoomCode() {
 
     if (checkBtn?.disabled || classroomState.examLocked) return;
     resetStudentSessionUI({ preserveRoomCodeInput: true });
+    const lookupSnapshot = assignmentSnapshot();
+    const lookupCurrent = () => assignmentSnapshotCurrent(lookupSnapshot) && classroomState.inStudentMode && codeInput.value === code;
     if (checkBtn) {
         checkBtn.disabled = true;
         checkBtn.textContent = 'Проверка...';
@@ -748,6 +620,7 @@ async function verifyStudentRoomCode() {
     try {
         const { data: rpcRows, error } = await sb.rpc('get_room_by_code', { p_code: code });
         const data = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
+        if (!lookupCurrent()) return;
 
         if (data?.error) return showToast(data.error, 'warning');
         if (error || !data || !data.id) {
@@ -758,21 +631,22 @@ async function verifyStudentRoomCode() {
             return showToast('Сервер не передал режим комнаты. Сообщите преподавателю.', 'warning');
         }
 
-        document.getElementById('stu-room-info').classList.remove('hidden');
-        document.getElementById('stu-room-info-text').textContent = `Комната: ${data.title}`;
-        document.getElementById('stu-room-time-text').textContent = `Таймер: ${data.time_limit_minutes || 3} мин`;
-        document.getElementById('stu-modal-title').textContent = data.title;
-        document.getElementById('stu-modal-subtitle').textContent = `Код комнаты: ${data.room_code}`;
-
         const taskDesc = (data.task_description || '').trim();
         const taskImgUrl = await taskImageUrl(data.task_image_path);
+        if (!lookupCurrent()) return;
         let accessToken = null;
         if (data.strict_exam) {
             const { data: { session } } = await sb.auth.getSession();
             if (!session?.access_token) return showToast('Войдите заново для начала экзамена', 'warning');
             accessToken = session.access_token;
         }
-        if (!classroomState.inStudentMode || codeInput.value !== code) return;
+        if (!lookupCurrent()) return;
+        document.getElementById('stu-room-info').classList.remove('hidden');
+        document.getElementById('stu-room-info-text').textContent = `Комната: ${data.title}`;
+        document.getElementById('stu-room-time-text').textContent = `Таймер: ${data.time_limit_minutes || 3} мин`;
+        document.getElementById('stu-modal-title').textContent = data.title;
+        document.getElementById('stu-modal-subtitle').textContent = `Код комнаты: ${data.room_code}`;
+
         classroomState.studentRoom = data;
         classroomState.examAccessToken = accessToken;
         classroomState.examLocked = data.strict_exam;
@@ -789,8 +663,11 @@ async function verifyStudentRoomCode() {
             taskImg.src = taskImgUrl || '';
             taskImgWrap.classList.toggle('hidden', !taskImgUrl);
         }
+        const taskFiles = roomTaskFiles(data);
+        document.getElementById('stu-task-files').innerHTML = taskFileRows(data,'student');
+        document.getElementById('stu-task-files-warning').classList.toggle('hidden', !(data.strict_exam && taskFiles.length));
         if (taskCard) {
-            taskCard.classList.toggle('hidden', !(taskDesc || taskImgUrl));
+            taskCard.classList.toggle('hidden', !(taskDesc || taskImgUrl || taskFiles.length));
         }
 
         const codeEl = document.getElementById('stu-code-input');
@@ -804,7 +681,7 @@ async function verifyStudentRoomCode() {
         lucide.createIcons();
         if (data.strict_exam && document.hidden) void reportExamLeave();
     } finally {
-        if (checkBtn) {
+        if (checkBtn && assignmentSnapshotCurrent(lookupSnapshot)) {
             checkBtn.disabled = false;
             checkBtn.textContent = 'Проверить код';
         }

@@ -366,7 +366,7 @@ function setupClipboardPasteOCR() {
                 if (file) {
                     if (cabinetOpen && teacherVisible) {
                         e.preventDefault();
-                        attachRoomTaskPhotoFile(file);
+                        attachTaskFiles([file]);
                         return;
                     }
                     switchInputTab('ocr');

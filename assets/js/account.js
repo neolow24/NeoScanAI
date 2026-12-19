@@ -56,6 +56,7 @@ async function initAuth() {
 
         // Сразу очищаем чужую/предыдущую медиатеку при смене или выходе из аккаунта
         if (prevUserId !== nextUserId) {
+            if (typeof invalidateAssignmentFileSession === "function") invalidateAssignmentFileSession();
             if (prevUserId && typeof classroomState !== 'undefined') resetStudentSessionUI();
             currentProfile = null;
             closeCabinetModal();
@@ -384,6 +385,7 @@ async function handleSwitchAccount() {
 async function handleLogout() {
     if (accountSwitchPending) return;
     await sb.auth.signOut();
+    if (typeof invalidateAssignmentFileSession === "function") invalidateAssignmentFileSession();
     state.config.apiKey = '';
     document.getElementById('cfg-apikey').value = '';
     memoryAnalysisCache.clear();

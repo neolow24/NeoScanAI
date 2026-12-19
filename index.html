@@ -892,26 +892,15 @@
                             <textarea id="room-create-task" maxlength="8000" rows="3" placeholder="Опишите условие задачи, входные/выходные данные или тему эссе, которую увидит ученик после ввода кода комнаты..." class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/60 dark:bg-obsidian-panel text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 outline-none focus:border-indigo-500 resize-y"></textarea>
                         </div>
                         <div class="space-y-2">
-                            <input id="room-create-photo" type="file" accept="image/*" class="hidden" data-on-change="handle-room-task-photo-change">
+                            <input id="room-create-files" type="file" multiple accept=".pdf,.docx,.xlsx,.pptx,.txt,.jpg,.jpeg,.png,.webp" class="hidden" data-on-change="handle-task-files-change">
                             <div class="flex flex-wrap items-center justify-between gap-2">
-                                <button type="button" data-on-click="choose-file" data-input-id="room-create-photo" class="px-3 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-slate-50 dark:bg-obsidian-panel hover:bg-slate-100 dark:hover:bg-zinc-800 text-[11px] font-semibold text-slate-700 dark:text-zinc-200 flex items-center gap-1.5 transition">
-                                    <i data-lucide="image-plus" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400"></i>
-                                    <span>Прикрепить фото задания</span>
+                                <button type="button" id="room-add-files-btn" data-on-click="choose-file" data-input-id="room-create-files" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-obsidian-border bg-slate-50 dark:bg-obsidian-panel text-xs font-semibold flex items-center gap-2 disabled:opacity-50">
+                                    <i data-lucide="paperclip" class="w-4 h-4 text-indigo-500"></i> Загрузить задания
                                 </button>
-                                <span class="text-[10px] text-slate-400 dark:text-zinc-500">PNG/JPG/WEBP или Ctrl+V скриншот</span>
+                                <span id="room-task-file-count" class="text-xs text-slate-500">0/5</span>
                             </div>
-                            <div id="room-create-photo-preview-wrap" class="hidden p-2 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border flex items-center justify-between gap-2.5">
-                                <div class="flex items-center gap-2.5 min-w-0">
-                                    <img id="room-create-photo-preview" src="" alt="Фото задания" data-on-click="open-task-image-lightbox" class="w-12 h-12 rounded-lg object-cover border border-[#E2E8F0] dark:border-zinc-700 cursor-zoom-in shrink-0">
-                                    <div class="min-w-0">
-                                        <div class="text-[11px] font-semibold text-slate-800 dark:text-zinc-100 truncate">Фото задания прикреплено</div>
-                                        <div id="room-create-photo-info" class="text-[10px] text-slate-500 dark:text-zinc-400 truncate">Готово к отправке</div>
-                                    </div>
-                                </div>
-                                <button type="button" data-on-click="clear-room-task-photo" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition shrink-0" title="Удалить фото">
-                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                                </button>
-                            </div>
+                            <p class="text-[11px] text-slate-500 dark:text-zinc-400">PDF, DOCX, XLSX, PPTX, TXT, JPG, PNG, WEBP · до 10 МБ каждый. Для строгого экзамена рекомендуем PDF, TXT или изображения: они открываются внутри вкладки.</p>
+                            <div id="room-task-files-list" class="space-y-1.5"></div>
                         </div>
                     </form>
 
@@ -978,7 +967,7 @@
                     <div class="rounded-xl border border-slate-200 dark:border-obsidian-border p-4 space-y-2">
                         <h4 class="font-semibold flex items-center gap-2"><i data-lucide="graduation-cap" class="w-4 h-4 text-indigo-500"></i> Контрольная работа для класса</h4>
                         <ol class="list-decimal pl-5 space-y-1.5 text-slate-600 dark:text-zinc-300">
-                            <li>В «Мои классы» укажите название комнаты, время защиты (2, 3 или 5 минут), условие задачи или фото задания.</li>
+                            <li>В «Мои классы» укажите название комнаты, время защиты (2, 3 или 5 минут), условие задачи или прикрепите файлы задания.</li>
                             <li>При необходимости включите режим экзамена: он запрещает вставку и может завершить попытку при уходе со вкладки. Предупредите учеников заранее.</li>
                             <li>Создайте комнату. Передайте ученикам код или ссылку комнаты.</li>
                             <li>Ученики входят в свои аккаунты, открывают «Сдать по коду», вводят код, выполняют работу и проходят защиту.</li>
@@ -1144,6 +1133,8 @@
                                     <span>Задание от преподавателя</span>
                                 </div>
                                 <div id="stu-task-text" class="hidden text-xs text-slate-800 dark:text-zinc-100 leading-relaxed whitespace-pre-wrap break-words max-h-56 overflow-y-auto pr-1"></div>
+                                <div id="stu-task-files" class="space-y-2"></div>
+                                <p id="stu-task-files-warning" class="hidden text-[11px] text-amber-700 dark:text-amber-300">В режиме экзамена не переходите в другие вкладки и приложения. PDF, TXT и изображения можно просмотреть здесь; для офисных документов уточните у преподавателя порядок работы.</p>
                                 <div id="stu-task-image-wrap" class="hidden space-y-1.5">
                                     <img id="stu-task-image" src="" alt="Фото задания от преподавателя" data-on-click="open-task-image-lightbox" class="w-full max-h-72 object-contain rounded-xl border border-indigo-200/80 dark:border-indigo-500/30 bg-white dark:bg-obsidian-bg cursor-zoom-in">
                                     <div class="text-[10px] text-indigo-600/80 dark:text-indigo-300/80 flex items-center gap-1">
@@ -1209,6 +1200,21 @@
     </section>
 
     <!-- ЛАЙТБОКС ДЛЯ УВЕЛИЧЕНИЯ ФОТО ЗАДАНИЯ (ВНУТРИ СТРАНИЦЫ, БЕЗ СРАБАТЫВАНИЯ АНТИЧИТА) -->
+    <dialog id="task-file-preview" class="w-[94vw] max-w-4xl max-h-[90vh] rounded-2xl bg-white dark:bg-obsidian-card text-slate-900 dark:text-zinc-100 p-0 border border-slate-200 dark:border-obsidian-border backdrop:bg-black/70">
+        <div class="sticky top-0 bg-white dark:bg-obsidian-card border-b border-slate-200 dark:border-obsidian-border p-3 flex flex-wrap items-center gap-2 justify-between">
+            <div id="task-preview-name" class="font-semibold text-sm break-all min-w-0"></div>
+            <div class="flex items-center gap-2">
+                <div id="task-pdf-controls" class="hidden flex items-center gap-2 text-xs">
+                    <button id="task-pdf-prev" type="button" data-on-click="task-pdf-prev" class="px-3 py-2 border rounded-lg disabled:opacity-40">Назад</button>
+                    <span id="task-pdf-page" aria-live="polite"></span>
+                    <button id="task-pdf-next" type="button" data-on-click="task-pdf-next" class="px-3 py-2 border rounded-lg disabled:opacity-40">Далее</button>
+                </div>
+                <button type="button" data-on-click="close-task-file-preview" class="px-3 py-2 rounded-lg border text-xs">Закрыть</button>
+            </div>
+        </div>
+        <div id="task-preview-content" class="p-4 overflow-auto max-h-[78vh]"></div>
+    </dialog>
+
     <div id="task-image-lightbox" data-on-click="close-lightbox-backdrop" class="fixed inset-0 z-[60] hidden bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4">
         <div class="relative max-w-4xl w-full flex flex-col items-center gap-3">
             <button type="button" data-on-click="close-task-image-lightbox" class="self-end px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold flex items-center gap-1.5 transition">
@@ -1232,7 +1238,7 @@
     </dialog>
 
     <script src="assets/js/presets.js" defer></script>
-    <script src="assets/js/editor.js" defer></script>
+    <script src="assets/js/editor.js?v=assignment-files-v1" defer></script>
     <script src="assets/js/ocr.js" defer></script>
     <script src="assets/js/analysis-core.js" defer></script>
     <script src="assets/js/analysis.js?v=neoscan-rapid-task-1" defer></script>
@@ -1241,11 +1247,12 @@
     <script src="assets/js/settings.js?v=neoscan-rapid-task-1" defer></script>
     <script src="assets/js/ui.js" defer></script>
     <script src="assets/js/supabase-client.js" defer></script>
-    <script src="assets/js/account.js?v=account-switch-v1" defer></script>
-    <script src="assets/js/classroom.js?v=exam-3" defer></script>
+    <script src="assets/js/account.js?v=assignment-files-v1" defer></script>
+    <script src="assets/js/classroom.js?v=assignment-files-v1" defer></script>
+    <script src="assets/js/assignment-files.js?v=1" defer></script>
     <script src="assets/js/admin.js?v=cabinet-v3" defer></script>
     <script src="assets/js/promos.js" defer></script>
-    <script src="assets/js/events.js?v=account-switch-v1" defer></script>
+    <script src="assets/js/events.js?v=assignment-files-v1" defer></script>
     <script src="assets/js/navigation.js?v=nav-b7494ee" defer></script>
 </body>
 </html>
