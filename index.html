@@ -43,62 +43,44 @@
     <!-- =====================================================================
          ВЕРХНЯЯ НАВИГАЦИЯ (MINIMAL SAAS HEADER)
     ===================================================================== -->
-    <header id="main-header" class="sticky top-0 z-30 bg-white/90 dark:bg-obsidian-bg/90 backdrop-blur-md border-b border-[#E2E8F0] dark:border-obsidian-border transition-colors">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-            <!-- Логотип -->
-            <div class="flex items-center gap-3 min-w-0">
-                <div class="w-9 h-9 rounded-xl bg-slate-900 dark:bg-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
-                    <i data-lucide="shield-check" class="w-5 h-5"></i>
-                </div>
-                <div class="min-w-0">
-                    <div class="flex items-center gap-2">
-                        <span class="font-bold text-base tracking-tight text-slate-900 dark:text-zinc-50 truncate">NeoScanAI</span>
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/80 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30">v5.0</span>
-                    </div>
-                    <p class="text-[11px] text-slate-500 dark:text-zinc-400 hidden md:block truncate">Стилометрия текста и криминалистика информатического кода</p>
-                </div>
+    <header id="main-header" class="sticky top-0 z-30 bg-white dark:bg-obsidian-bg border-b border-[#E2E8F0] dark:border-obsidian-border">
+        <div class="neo-header">
+            <button type="button" id="neo-menu-toggle" aria-expanded="false" aria-controls="neo-sidebar" aria-label="Раскрыть меню" title="Раскрыть меню">
+                <span class="neo-hamburger" aria-hidden="true"><span></span><span></span><span></span></span>
+            </button>
+            <a href="#analyzer-main" class="neo-brand" aria-label="NeoScanAI — к анализу">
+                <span class="neo-brand-mark"><i data-lucide="shield-check" class="w-5 h-5" aria-hidden="true"></i></span>
+                <span>NeoScan<span class="neo-brand-ai">AI</span></span>
+            </a>
+            <button data-on-click="open-account-entry" id="header-credits-badge" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:text-amber-300 dark:border-amber-500/30 transition" title="Войдите, чтобы получить +10 бесплатных кредитов">
+                    <span id="header-credits-text" class="font-mono">Гость (0 кред.)</span>
+                </button>
+        </div>
+        <button type="button" class="neo-nav-backdrop" id="neo-nav-backdrop" aria-label="Закрыть меню" tabindex="-1" hidden></button>
+        <nav id="neo-sidebar" aria-label="Основная навигация">
+            <div class="neo-nav-top">
+                <button type="button" class="neo-nav-item" data-on-click="navigate-analysis" title="Анализ"><i data-lucide="scan-text" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Анализ</span></button>
+                <button type="button" class="neo-nav-item" data-on-click="navigate-library" title="Медиатека"><i data-lucide="folder-open" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Медиатека</span></button>
+                <button data-on-click="open-student-submit-modal" id="header-student-btn" class="neo-nav-item" title="Войти как студент и сдать работу по 10-символьному коду комнаты"><i data-lucide="graduation-cap" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Сдать по коду</span></button>
+                <button type="button" class="neo-nav-item" data-on-click="open-teacher-area" title="Мои классы"><i data-lucide="users" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Мои классы</span></button>
+                <button type="button" class="neo-nav-item" data-on-click="open-promo-area" title="Промокоды"><i data-lucide="ticket" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Промокоды</span></button>
+                <button data-on-click="open-settings-modal" id="header-engine-btn" class="neo-nav-item" title="Настройки ИИ и выбор движка"><i data-lucide="sliders-horizontal" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Настройки ИИ <span id="header-engine-label" class="neo-engine-label">NeoScan Lite</span></span><span id="header-engine-dot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span></button>
+                <button type="button" class="neo-nav-item" data-on-click="open-share-modal" title="Поделиться"><i data-lucide="share" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Поделиться</span></button>
             </div>
-
-            <!-- Действия в шапке: Сдать по коду, Поделиться, Настройки ИИ, Тема, Баланс кредитов и Личный кабинет -->
-            <div class="flex items-center gap-2">
-                <button data-on-click="open-student-submit-modal" id="header-student-btn" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 shadow-2xs dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 dark:hover:bg-emerald-500/25 transition" title="Войти как студент и сдать работу по 10-символьному коду комнаты">
-                    <i data-lucide="graduation-cap" class="w-3.5 h-3.5 shrink-0"></i>
-                    <span class="hidden md:inline">Сдать по коду</span>
-                </button>
-
-                <button data-on-click="open-share-modal" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-[#E2E8F0] shadow-2xs dark:bg-obsidian-card dark:text-zinc-200 dark:border-obsidian-border dark:hover:bg-obsidian-panel transition" title="Поделиться по AirDrop, ссылкой или QR">
-                    <i data-lucide="share" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0"></i>
-                    <span class="hidden sm:inline">Поделиться</span>
-                </button>
-
-                <button data-on-click="open-settings-modal" id="header-engine-btn" class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-[#E2E8F0] shadow-2xs dark:bg-obsidian-card dark:text-zinc-200 dark:border-obsidian-border dark:hover:bg-obsidian-panel transition" title="Настройки ИИ и выбор движка">
-                    <span id="header-engine-dot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-                    <span id="header-engine-label" class="hidden sm:inline max-w-[150px] truncate">Настройки ИИ</span>
-                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-slate-400 dark:text-zinc-400 shrink-0"></i>
-                </button>
-
+            <div class="neo-nav-bottom">
+                <button data-on-click="open-account-entry" id="header-auth-btn" class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-2xs transition" title="Личный кабинет"><i data-lucide="circle-user-round" class="neo-nav-icon" aria-hidden="true"></i><span id="header-auth-label" class="neo-nav-label">Войти</span></button>
                 <button data-on-click="toggle-theme" id="theme-toggle-btn" class="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 bg-white hover:bg-slate-50 border border-[#E2E8F0] shadow-2xs dark:bg-obsidian-card dark:text-zinc-300 dark:border-obsidian-border dark:hover:bg-obsidian-panel transition" title="Переключить светлую/темную тему" aria-label="Переключить тему">
                     <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
                     <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
                 </button>
-
-                <!-- Бейдж баланса кредитов -->
-                <button data-on-click="open-account-entry" id="header-credits-badge" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:text-amber-300 dark:border-amber-500/30 transition" title="Войдите, чтобы получить +10 бесплатных кредитов">
-                    <span id="header-credits-text" class="font-mono">Гость (0 кред.)</span>
-                </button>
-
-                <button data-on-click="open-account-entry" id="header-auth-btn" class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-2xs transition" title="Личный кабинет">
-                    <i data-lucide="user" class="w-3.5 h-3.5 shrink-0"></i>
-                    <span id="header-auth-label" class="hidden sm:inline max-w-[120px] truncate">Войти</span>
-                </button>
             </div>
-        </div>
+        </nav>
     </header>
 
     <!-- =====================================================================
          ОСНОВНАЯ РАБОЧАЯ ОБЛАСТЬ
     ===================================================================== -->
-    <main id="analyzer-main" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+    <main id="analyzer-main" tabindex="-1" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
 
         <!-- Заголовок рабочей зоны -->
         <section class="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -266,7 +248,7 @@
             </div>
 
             <!-- Правая часть: Встроенная панель «Медиатека» (4 колонки) -->
-            <aside class="lg:col-span-4 bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border shadow-sm overflow-hidden flex flex-col max-h-[530px]">
+            <aside id="neo-library-panel" tabindex="-1" class="lg:col-span-4 bg-white dark:bg-obsidian-card rounded-2xl border border-[#E2E8F0] dark:border-obsidian-border shadow-sm overflow-hidden flex flex-col max-h-[530px]">
                 <div class="px-4 py-3.5 border-b border-[#E2E8F0] dark:border-obsidian-border bg-slate-50/70 dark:bg-obsidian-panel/60 flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                         <i data-lucide="folder-open" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
@@ -844,7 +826,7 @@
                 </div>
 
                 <!-- Секция: Баланс и промокоды -->
-                <div class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-3.5">
+                <div id="cab-promo-section" class="p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-3.5">
                     <div class="flex items-center justify-between">
                         <span class="font-bold text-slate-800 dark:text-zinc-100 flex items-center gap-1.5">
                             <i data-lucide="zap" class="w-4 h-4 text-amber-500"></i>
@@ -1223,5 +1205,6 @@
     <script src="assets/js/admin.js?v=admin-2" defer></script>
     <script src="assets/js/promos.js" defer></script>
     <script src="assets/js/events.js?v=promo-1" defer></script>
+    <script src="assets/js/navigation.js" defer></script>
 </body>
 </html>

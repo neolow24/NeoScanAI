@@ -24,3 +24,95 @@ body {
     margin: 0 auto;
     border-radius: 8px;
 }
+
+/* NeoScan workspace navigation */
+:root {
+    --neo-rail: 64px;
+    --neo-header-height: 64px;
+    --neo-drawer: 256px;
+    --neo-nav-bg: #fff;
+    --neo-nav-line: #e2e8f0;
+    --neo-nav-text: #334155;
+    --neo-nav-hover: #eef2ff;
+    --neo-nav-accent: #4f46e5;
+}
+html.dark {
+    --neo-nav-bg: #111115;
+    --neo-nav-line: #27272a;
+    --neo-nav-text: #e4e4e7;
+    --neo-nav-hover: #202035;
+    --neo-nav-accent: #a5b4fc;
+}
+body:has(#main-header:not(.hidden)) { padding-left: var(--neo-rail); }
+.neo-header {
+    height: var(--neo-header-height);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 0 20px 0 12px;
+}
+.neo-brand {
+    grid-column: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 17px;
+    letter-spacing: -.045em;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.neo-brand-ai { color: var(--neo-nav-accent); }
+.neo-brand-mark {
+    width: 32px; height: 32px; display: grid; place-items: center;
+    color: #fff; background: #4f46e5; border-radius: 10px;
+}
+#neo-menu-toggle {
+    position: fixed; left: 0; top: 0; width: var(--neo-rail);
+    height: var(--neo-header-height); display: grid; place-items: center;
+    background: var(--neo-nav-bg); border-right: 1px solid var(--neo-nav-line);
+    color: var(--neo-nav-text); z-index: 3;
+}
+.neo-hamburger { display: grid; gap: 5px; width: 20px; }
+.neo-hamburger span { height: 2px; background: currentColor; border-radius: 2px; }
+#header-credits-badge { grid-column: 3; justify-self: end; white-space: nowrap; }
+#neo-sidebar {
+    position: fixed; top: var(--neo-header-height); bottom: 0; left: 0;
+    width: var(--neo-rail); display: flex; flex-direction: column;
+    background: var(--neo-nav-bg); color: var(--neo-nav-text);
+    border-right: 1px solid var(--neo-nav-line); z-index: 2;
+    padding: 10px 7px; overflow: hidden; transition: width .2s ease;
+}
+.neo-menu-open #neo-sidebar { width: min(var(--neo-drawer), calc(100vw - 16px)); box-shadow: 8px 0 30px #0002; }
+.neo-nav-top { display: flex; flex-direction: column; gap: 5px; overflow: auto; min-height: 0; flex: 1; }
+.neo-nav-bottom { border-top: 1px solid var(--neo-nav-line); padding-top: 9px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+#neo-sidebar .neo-nav-item, #neo-sidebar #header-auth-btn, #neo-sidebar #theme-toggle-btn {
+    width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: flex-start;
+    gap: 12px; padding: 0 12px; border: 0; border-radius: 9px; box-shadow: none;
+    background: transparent; color: var(--neo-nav-text); font-size: 13px;
+    font-weight: 600; text-align: left; position: relative; white-space: nowrap;
+}
+#neo-sidebar .neo-nav-item:hover, #neo-sidebar #header-auth-btn:hover, #neo-sidebar #theme-toggle-btn:hover,
+#neo-menu-toggle:hover { background: var(--neo-nav-hover); color: var(--neo-nav-accent); }
+#neo-sidebar .neo-nav-icon { width: 20px; height: 20px; flex: 0 0 20px; }
+#neo-sidebar .neo-nav-label { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#neo-sidebar .neo-engine-label { display: block; color: var(--neo-nav-accent); font-size: 10px; }
+#neo-sidebar #header-engine-dot { position: absolute; right: 5px; top: 6px; }
+#main-header:not(.neo-menu-open) .neo-nav-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+#main-header.neo-menu-open .neo-nav-bottom { flex-direction: row; align-items: center; }
+#main-header.neo-menu-open #header-auth-btn { flex: 1; min-width: 0; }
+#main-header.neo-menu-open #theme-toggle-btn { width: 44px; flex: 0 0 44px; justify-content: center; padding: 0; }
+#neo-sidebar button:focus-visible, #neo-menu-toggle:focus-visible, .neo-brand:focus-visible { outline: 2px solid var(--neo-nav-accent); outline-offset: -2px; }
+.neo-nav-backdrop { position: fixed; inset: var(--neo-header-height) 0 0 var(--neo-rail); z-index: 1; background: rgb(15 23 42 / 30%); }
+.neo-nav-backdrop[hidden] { display: none; }
+#neo-library-panel, #analyzer-main { scroll-margin-top: calc(var(--neo-header-height) + 12px); }
+@media (max-width: 640px) {
+    :root { --neo-rail: 52px; --neo-header-height: 56px; }
+    .neo-header { grid-template-columns: minmax(0, 1fr) auto; padding: 0 8px; gap: 4px; }
+    .neo-brand { grid-column: 1; font-size: 15px; justify-self: start; }
+    .neo-brand-mark { display: none; }
+    #header-credits-badge { grid-column: 2; padding: 6px; font-size: 10px; }
+    #neo-sidebar { padding: 8px 4px; }
+    #neo-sidebar .neo-nav-item, #neo-sidebar #header-auth-btn, #neo-sidebar #theme-toggle-btn { padding: 0 12px; }
+}
+@media (prefers-reduced-motion: reduce) { #neo-sidebar { transition: none; } }

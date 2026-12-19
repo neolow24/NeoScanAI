@@ -254,7 +254,7 @@ function updateAuthHeaderUI() {
         btn.title = 'Выход не подтвержден — нажмите для повтора';
         return;
     }
-    btn.title = '';
+    btn.title = 'Личный кабинет';
 
     if (currentUser) {
         const name = currentProfile?.full_name || currentUser.user_metadata?.full_name || currentUser.email.split('@')[0];
@@ -266,7 +266,7 @@ function updateAuthHeaderUI() {
     }
 }
 
-async function openAccountEntry() {
+async function openAccountEntry(sectionId = null) {
     if (logoutPending || loginPending) return;
     if (logoutUnconfirmed) return handleLogout();
     if (!sb) {
@@ -305,6 +305,9 @@ async function openAccountEntry() {
     updateCreditsUI();
     cabinet.classList.remove('hidden');
     lucide.createIcons();
+    const section = sectionId && document.getElementById(sectionId);
+    if (section && !section.classList.contains('hidden')) section.scrollIntoView({ block: 'nearest' });
+    else if (sectionId === 'cab-teacher-section') showToast('Классы доступны преподавателям', 'info');
 
     if (isTeacher) await loadTeacherRooms();
     if (isAdmin && isSessionCurrent(snapshot)) await loadAdminUsers();
