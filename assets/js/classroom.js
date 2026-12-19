@@ -1,5 +1,6 @@
 // =========================================================================
 const ASSIGNMENT_IMAGES_BUCKET = 'assignment-images';
+let studentRoomLookupGeneration = 0;
 
 const classroomState = {
     teacherRooms: [],
@@ -437,6 +438,10 @@ async function exportAllTeacherRoomsExcel() {
 // --- РЕЖИМ СДАЧИ СТУДЕНТОМ (ЧИСТЫЙ UX-ПОТОК + СЕРВЕРНАЯ ПРОВЕРКА) ---
 function resetStudentSessionUI({ preserveRoomCodeInput = false } = {}) {
     stopStudentTimer();
+    studentRoomLookupGeneration++;
+    classroomState.roomAwaitingLoginCode = null;
+    const checkRoomButton = document.getElementById('stu-check-room-btn');
+    if(checkRoomButton){checkRoomButton.disabled=false;checkRoomButton.textContent='Проверить код';}
 
     classroomState.studentRoom = null;
     classroomState.examSessionId = null;
@@ -592,58 +597,68 @@ function closeStudentSubmitModal() {
     exitStudentFocusMode();
 }
 
+// A stalled auth or RPC must not permanently disable the room button.
+function roomLookupDeadline(operation,ms=10000) {
+    let timer;
+    return Promise.race([Promise.resolve(operation),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Время ожидания истекло. Проверьте подключение и повторите проверку.')),ms);})])
+        .finally(()=>clearTimeout(timer));
+}
+
+function resumeStudentRoomAfterLogin() {
+    const code=classroomState.roomAwaitingLoginCode;
+    if(!code||!classroomState.inStudentMode||classroomState.examLocked||
+        document.getElementById('stu-room-code')?.value!==code)return;
+    classroomState.roomAwaitingLoginCode=null;
+    void verifyStudentRoomCode();
+}
+
 // Поиск комнаты СТРОГО через безопасную RPC-функцию get_room_by_code (RLS запрещает SELECT * FROM assignments)
 async function verifyStudentRoomCode() {
     if (!sb) return showToast('Supabase не подключен', 'warning');
-
-    if (!currentUser) {
-        const { data } = await sb.auth.getSession();
-        if (!data.session) {
-            await openAccountEntry();
-            return showToast('Войдите и повторно нажмите «Проверить код»', 'info');
-        }
-    }
     const codeInput = document.getElementById('stu-room-code');
     const checkBtn = document.getElementById('stu-check-room-btn');
     const code = (codeInput?.value || '').trim().toUpperCase();
     if (codeInput) codeInput.value = code;
-
-    if (!/^[A-HJ-NP-Z2-9]{10}$/.test(code)) {
-        return showToast('Введите 10-символьный код комнаты', 'warning');
-    }
-
-    if (checkBtn?.disabled || classroomState.examLocked) return;
+    if (!/^[A-HJ-NP-Z2-9]{10}$/.test(code)) return showToast('Введите 10-символьный код комнаты', 'warning');
+    if (checkBtn?.disabled || classroomState.examLocked || !classroomState.inStudentMode) return;
     resetStudentSessionUI({ preserveRoomCodeInput: true });
-    const lookupSnapshot = assignmentSnapshot();
-    const lookupCurrent = () => assignmentSnapshotCurrent(lookupSnapshot) && classroomState.inStudentMode && codeInput.value === code;
-    if (checkBtn) {
-        checkBtn.disabled = true;
-        checkBtn.textContent = 'Проверка...';
-    }
-
+    const requestId=studentRoomLookupGeneration;
+    const requestCurrent=()=>requestId===studentRoomLookupGeneration && classroomState.inStudentMode && codeInput.value===code;
+    if(checkBtn){checkBtn.disabled=true;checkBtn.textContent='Проверка...';}
     try {
-        const { data: rpcRows, error } = await sb.rpc('get_room_by_code', { p_code: code });
+        // The editor can open a shared room before the DOMContentLoaded auth handler runs.
+        if(typeof roomAuthReady!=='undefined')await roomLookupDeadline(roomAuthReady);
+        if(!requestCurrent())return;
+        const {data:authData,error:authError}=await roomLookupDeadline(sb.auth.getSession());
+        if(!requestCurrent())return;
+        if(authError)throw Error('Не удалось проверить вход. Попробуйте ещё раз.');
+        const session=authData?.session;
+        if(!session?.user){
+            classroomState.roomAwaitingLoginCode=code;
+            if(!currentUser)await openAccountEntry();
+            return showToast('Войдите в аккаунт, чтобы открыть комнату.', 'info');
+        }
+        if(currentUser?.id!==session.user.id)return showToast('Аккаунт изменился. Повторите проверку кода.', 'warning');
+        const lookupSnapshot=assignmentSnapshot();
+        const lookupCurrent=()=>requestCurrent() && assignmentSnapshotCurrent(lookupSnapshot);
+        const { data: rpcRows, error } = await roomLookupDeadline(sb.rpc('get_room_by_code', { p_code: code }));
         const data = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
         if (!lookupCurrent()) return;
 
         if (data?.error) return showToast(data.error, 'warning');
-        if (error || !data || !data.id) {
-            return showToast('Комната с таким кодом не найдена или закрыта', 'warning');
-        }
+        if (error) return showToast('Не удалось проверить комнату. Повторите попытку.', 'warning');
+        if (!data || !data.id) return showToast('Комната с таким кодом не найдена или закрыта', 'warning');
 
         if (typeof data.strict_exam !== 'boolean') {
             return showToast('Сервер не передал режим комнаты. Сообщите преподавателю.', 'warning');
         }
 
         const taskDesc = (data.task_description || '').trim();
-        const taskImgUrl = await taskImageUrl(data.task_image_path);
+        let taskImgUrl='';
+        try {taskImgUrl=await roomLookupDeadline(taskImageUrl(data.task_image_path),5000);} catch {if(lookupCurrent())showToast('Фото задания временно недоступно.', 'warning');}
         if (!lookupCurrent()) return;
-        let accessToken = null;
-        if (data.strict_exam) {
-            const { data: { session } } = await sb.auth.getSession();
-            if (!session?.access_token) return showToast('Войдите заново для начала экзамена', 'warning');
-            accessToken = session.access_token;
-        }
+        const accessToken=data.strict_exam?session.access_token:null;
+        if(data.strict_exam&&!accessToken)return showToast('Войдите заново для начала экзамена','warning');
         if (!lookupCurrent()) return;
         document.getElementById('stu-room-info').classList.remove('hidden');
         document.getElementById('stu-room-info-text').textContent = `Комната: ${data.title}`;
@@ -681,11 +696,11 @@ async function verifyStudentRoomCode() {
         document.getElementById('stu-work-area')?.classList.remove('hidden');
         lucide.createIcons();
         if (classroomState.examLocked && document.hidden) void reportExamLeave();
+    } catch(error) {
+        if(requestCurrent())showToast(error?.message||'Ошибка проверки комнаты. Повторите попытку.', 'warning');
     } finally {
-        if (checkBtn && assignmentSnapshotCurrent(lookupSnapshot)) {
-            checkBtn.disabled = false;
-            checkBtn.textContent = 'Проверить код';
-        }
+        // Button ownership is the request generation, not the auth generation.
+        if(checkBtn && requestId===studentRoomLookupGeneration){checkBtn.disabled=false;checkBtn.textContent='Проверить код';}
     }
 }
 

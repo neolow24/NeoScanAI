@@ -58,7 +58,7 @@ function examHarness(){
  const nodes=new Map(),listeners={},calls=[],toasts=[];
  const node=id=>{if(!nodes.has(id)){const classes=new Set();nodes.set(id,{value:'',innerHTML:'',textContent:'',disabled:false,addEventListener(){},replaceChildren(){},focus(){},classList:{add:x=>classes.add(x),remove:x=>classes.delete(x),toggle:(x,on)=>on?classes.add(x):classes.delete(x),contains:x=>classes.has(x)}})}return nodes.get(id)};
  const room={id:'room',room_code:'ABCDEFGHJK',title:'Test',strict_exam:true,task_files:[{path:'x',name:'task.docx',mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}]};
- const ctx=vm.createContext({currentUser:{id:'student'},currentProfile:{role:'Студент'},document:{getElementById:node,hidden:false,addEventListener:(type,fn)=>listeners[type]=fn},window:{addEventListener(){}},lucide:{createIcons(){}},formatBytes:x=>String(x),escapeHtml:String,showToast:(...a)=>toasts.push(a),sb:{auth:{getSession:async()=>({data:{session:{access_token:'token'}}})},rpc:async(name)=>{calls.push(name);return {data:name==='get_room_by_code'?room:true}},storage:{from:()=>({download:async()=>{calls.push('download');return {data:{}}}})}}});
+ const ctx=vm.createContext({setTimeout,clearTimeout,currentUser:{id:'student'},currentProfile:{role:'Студент'},document:{getElementById:node,hidden:false,addEventListener:(type,fn)=>listeners[type]=fn},window:{addEventListener(){}},lucide:{createIcons(){}},formatBytes:x=>String(x),escapeHtml:String,showToast:(...a)=>toasts.push(a),sb:{auth:{getSession:async()=>({data:{session:{access_token:'token',user:{id:'student'}}}})},rpc:async(name)=>{calls.push(name);return {data:name==='get_room_by_code'?room:true}},storage:{from:()=>({download:async()=>{calls.push('download');return {data:{}}}})}}});
  vm.runInContext(fs.readFileSync(path.join(root,'assets/js/classroom.js'),'utf8'),ctx);
  vm.runInContext(source,ctx);vm.runInContext("classroomState.inStudentMode=true",ctx);
  node('stu-room-code').value=room.room_code;
@@ -91,4 +91,56 @@ test('strict room without files locks immediately; non-strict room remains uncha
  const g=examHarness();g.room.strict_exam=false;await g.run('verifyStudentRoomCode()');
  assert.equal(g.run('classroomState.examLocked'),false);assert.equal(g.run('classroomState.preparingExam'),false);
  assert.ok(g.node('stu-task-files').innerHTML.includes('download-task-file'));
+});
+
+test('shared link waits for initial auth and then opens only the requested room',async()=>{
+ const h=examHarness();let ready;
+ h.ctx.roomAuthReady=new Promise(resolve=>ready=resolve);
+ h.run('currentUser=null');
+ const pending=h.run('verifyStudentRoomCode()');
+ assert.equal(h.node('stu-check-room-btn').disabled,true);
+ assert.deepEqual(h.calls,[]);
+ h.run("currentUser={id:'student'};assignmentFileGeneration++");ready();await pending;
+ assert.equal(h.run('classroomState.studentRoom.id'),'room');
+ assert.equal(h.node('stu-check-room-btn').disabled,false);
+ assert.deepEqual(h.calls,['get_room_by_code']);
+});
+test('auth generation change during lookup ignores old response but restores button',async()=>{
+ const h=examHarness();let release;
+ h.ctx.sb.rpc=()=>new Promise(resolve=>release=resolve);
+ const pending=h.run('verifyStudentRoomCode()');await new Promise(r=>setImmediate(r));
+ h.run('assignmentFileGeneration++');release({data:h.room});await pending;
+ assert.equal(h.run('classroomState.studentRoom'),null);
+ assert.equal(h.node('stu-check-room-btn').disabled,false);
+ assert.equal(h.node('stu-check-room-btn').textContent,'Проверить код');
+});
+test('failed RPC and timeout do not permanently disable room verification',async()=>{
+ const h=examHarness();h.ctx.sb.rpc=async()=>{throw Error('network offline')};
+ await h.run('verifyStudentRoomCode()');
+ assert.equal(h.node('stu-check-room-btn').disabled,false);
+ assert.equal(h.toasts.at(-1)[0],'network offline');
+ h.ctx.setTimeout=(fn,ms)=>setTimeout(fn,Math.min(ms,10));
+ h.ctx.sb.rpc=()=>new Promise(()=>{});
+ await h.run('verifyStudentRoomCode()');
+ assert.equal(h.node('stu-check-room-btn').disabled,false);
+ assert.match(h.toasts.at(-1)[0],/Время ожидания/);
+});
+test('guest keeps code and successful login resumes the requested room',async()=>{
+ const h=examHarness();h.run('currentUser=null');
+ h.ctx.sb.auth.getSession=async()=>({data:{session:null}});
+ h.ctx.openAccountEntry=async()=>{h.calls.push('login')};
+ await h.run('verifyStudentRoomCode()');
+ assert.equal(h.node('stu-check-room-btn').disabled,false);
+ assert.equal(h.run('classroomState.roomAwaitingLoginCode'),h.room.room_code);
+ h.ctx.sb.auth.getSession=async()=>({data:{session:{access_token:'token',user:{id:'student'}}}});
+ h.run("currentUser={id:'student'};resumeStudentRoomAfterLogin()");
+ await new Promise(r=>setImmediate(r));
+ assert.equal(h.run('classroomState.studentRoom.id'),'room');
+ assert.deepEqual(h.calls,['login','get_room_by_code']);
+});
+test('reset cancels stale request without disabling subsequent checks',async()=>{
+ const h=examHarness();let release;h.ctx.sb.rpc=()=>new Promise(resolve=>release=resolve);
+ const pending=h.run('verifyStudentRoomCode()');await new Promise(r=>setImmediate(r));
+ h.run('resetStudentSessionUI()');release({data:h.room});await pending;
+ assert.equal(h.run('classroomState.studentRoom'),null);assert.equal(h.node('stu-check-room-btn').disabled,false);
 });

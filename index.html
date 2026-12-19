@@ -1060,6 +1060,11 @@
         <!-- Минимальная шапка экзамена -->
         <div class="sticky top-0 z-30 bg-white/95 dark:bg-obsidian-card/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-obsidian-border">
             <div class="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+                <button type="button" data-on-click="exit-student-focus-mode" id="stu-switch-teacher-btn" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-[#E2E8F0] shadow-2xs dark:bg-obsidian-panel dark:text-zinc-200 dark:border-obsidian-border dark:hover:bg-zinc-800 transition">
+                        <i data-lucide="arrow-left" class="w-3.5 h-3.5 shrink-0"></i>
+                        <span class="hidden lg:inline">Перейти в режим преподавателя / анализатора</span>
+                        <span class="lg:hidden">Анализатор</span>
+                    </button>
                 <div class="flex items-center gap-2.5 min-w-0">
                     <div class="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-sm shrink-0">
                         <i data-lucide="shield-check" class="w-5 h-5"></i>
@@ -1081,11 +1086,7 @@
                         <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
                     </button>
 
-                    <button type="button" data-on-click="exit-student-focus-mode" id="stu-switch-teacher-btn" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-[#E2E8F0] shadow-2xs dark:bg-obsidian-panel dark:text-zinc-200 dark:border-obsidian-border dark:hover:bg-zinc-800 transition">
-                        <i data-lucide="arrow-left" class="w-3.5 h-3.5 shrink-0"></i>
-                        <span class="hidden sm:inline">Перейти в режим преподавателя / анализатора</span>
-                        <span class="sm:hidden">Анализатор</span>
-                    </button>
+
                 </div>
             </div>
         </div>
@@ -1254,8 +1255,8 @@
     <script src="assets/js/settings.js?v=neoscan-rapid-task-1" defer></script>
     <script src="assets/js/ui.js" defer></script>
     <script src="assets/js/supabase-client.js" defer></script>
-    <script src="assets/js/account.js?v=assignment-files-v1" defer></script>
-    <script src="assets/js/classroom.js?v=document-preview-v3" defer></script>
+    <script src="assets/js/account.js?v=room-link-v4" defer></script>
+    <script src="assets/js/classroom.js?v=room-link-v4" defer></script>
     <script src="assets/js/assignment-files.js?v=document-preview-v4" defer></script>
     <script src="assets/js/admin.js?v=cabinet-v3" defer></script>
     <script src="assets/js/promos.js" defer></script>

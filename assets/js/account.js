@@ -4,6 +4,8 @@ let isPasswordRecoveryFlow = _IS_RECOVERY_URL;
 let cabinetGeneration = 0;
 let accountSwitchPending = false;
 let cabinetSection = "cab-profile-section";
+let resolveRoomAuthReady;
+const roomAuthReady = new Promise(resolve=>{resolveRoomAuthReady=resolve;});
 
 function openPasswordRecoveryModal() {
     closeCabinetModal();
@@ -28,6 +30,7 @@ async function initAuth() {
         state.library = [];
         renderLibrary();
         updateCreditsUI();
+        resolveRoomAuthReady();
         return;
     }
 
@@ -88,9 +91,13 @@ async function initAuth() {
         }
     });
 
-    const { data: { session }, error: sessionError } = await sb.auth.getSession();
+    let session=null,sessionError=null;
+    try {const result=await sb.auth.getSession();session=result.data?.session||null;sessionError=result.error;}
+    catch(error){sessionError=error;}
     currentUser = session?.user || null;
     updateAuthHeaderUI();
+    // Do not make shared-room entry wait for the profile or media library network requests.
+    resolveRoomAuthReady();
     if (currentUser) {
         await Promise.all([loadUserProfile(), syncLibraryFromCloud()]);
         if (isPasswordRecoveryFlow) {
@@ -288,6 +295,7 @@ async function handleLogin(e) {
     if (error) return showToast('Неверный email или пароль (или почта не подтверждена)', 'warning');
     closeAuthModal();
     showToast('Вы вошли в личный кабинет', 'success');
+    if(typeof resumeStudentRoomAfterLogin==='function')resumeStudentRoomAfterLogin();
 }
 
 async function handleForgotPassword(e) {
