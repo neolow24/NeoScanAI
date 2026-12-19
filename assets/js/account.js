@@ -2,6 +2,7 @@ let currentUser = null;
 let currentProfile = null;
 let isPasswordRecoveryFlow = _IS_RECOVERY_URL;
 let cabinetGeneration = 0;
+let accountSwitchPending = false;
 let cabinetSection = "cab-profile-section";
 
 function openPasswordRecoveryModal() {
@@ -86,7 +87,7 @@ async function initAuth() {
         }
     });
 
-    const { data: { session } } = await sb.auth.getSession();
+    const { data: { session }, error: sessionError } = await sb.auth.getSession();
     currentUser = session?.user || null;
     updateAuthHeaderUI();
     if (currentUser) {
@@ -99,6 +100,14 @@ async function initAuth() {
         state.library = [];
         renderLibrary();
         updateCreditsUI();
+    }
+    const switchUrl = new URL(window.location.href);
+    const switchIntent = switchUrl.searchParams.get('switch_account');
+    if (switchIntent === '1' || switchIntent === 'retry') {
+        switchUrl.searchParams.delete('switch_account');
+        history.replaceState(null, '', switchUrl.pathname + switchUrl.search + switchUrl.hash);
+        if (switchIntent === '1' && !sessionError && !currentUser && !isPasswordRecoveryFlow) await openAccountEntry();
+        else showToast('Не удалось подтвердить смену аккаунта. Повторите выход.', 'warning');
     }
 }
 window.addEventListener('DOMContentLoaded', initAuth);
@@ -190,6 +199,7 @@ function updateCabinetAccess() {
 }
 
 async function openAccountEntry(sectionId = 'cab-profile-section') {
+    if (accountSwitchPending) return;
     const generation = ++cabinetGeneration;
     if (!sb) {
         showToast('Укажите SUPABASE_URL и SUPABASE_PUBLISHABLE_KEY в assets/js/supabase-client.js', 'warning');
@@ -270,6 +280,7 @@ async function handleRegister(e) {
 
 async function handleLogin(e) {
     e.preventDefault();
+    if (accountSwitchPending) return;
     const email = document.getElementById('login-email').value.trim();
     const password = document.getElementById('login-password').value;
     const { error } = await sb.auth.signInWithPassword({ email, password });
@@ -340,7 +351,38 @@ async function handleChangePassword(e) {
     showToast('Пароль успешно обновлен!', 'success');
 }
 
+// A new account always starts in a fresh page; never keep a second auth token
+// or password in browser storage.
+async function handleSwitchAccount() {
+    if (!sb || !currentUser || accountSwitchPending) return;
+    if (typeof classroomState !== 'undefined' && classroomState.examLocked && !classroomState.examFinished) {
+        return showToast('Сначала завершите экзамен', 'warning');
+    }
+    if (!confirm('Перейти в другой аккаунт? Сохраните несохранённую работу перед выходом.')) return;
+    accountSwitchPending = true;
+    cabinetGeneration++;
+    const button = document.getElementById('cab-switch-account-btn');
+    if (button) button.disabled = true;
+    let confirmed = false;
+    try {
+        const { error } = await sb.auth.signOut({ scope: 'local' });
+        const { data, error: sessionError } = await sb.auth.getSession();
+        confirmed = !error && !sessionError && Boolean(data) && !data.session;
+    } catch {
+        // Even an uncertain logout must leave this page before another login.
+    }
+    try {
+        const url = new URL(window.location.pathname, window.location.origin);
+        url.searchParams.set('switch_account', confirmed ? '1' : 'retry');
+        window.location.replace(url.href);
+    } catch {
+        // Fail closed. Do not enable a second login in the same page.
+        showToast('Обновите страницу, чтобы проверить выход из аккаунта.', 'warning');
+    }
+}
+
 async function handleLogout() {
+    if (accountSwitchPending) return;
     await sb.auth.signOut();
     state.config.apiKey = '';
     document.getElementById('cfg-apikey').value = '';

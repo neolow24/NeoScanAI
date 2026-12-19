@@ -42,6 +42,7 @@ const uiActions = Object.freeze({
     'handle-forgot-password': (event) => handleForgotPassword(event),
     'handle-login': (event) => handleLogin(event),
     'handle-logout': () => handleLogout(),
+    'switch-account': () => handleSwitchAccount(),
     'handle-photo-selected': (event) => handlePhotoSelected(event),
     'handle-recovery-password-submit': (event) => handleRecoveryPasswordSubmit(event),
     'handle-register': (event) => handleRegister(event),
