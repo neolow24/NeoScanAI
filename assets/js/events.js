@@ -61,6 +61,7 @@ const uiActions = Object.freeze({
     'open-admin-area': () => openAccountEntry('cab-admin-section'),
     'switch-cabinet-section': (event, element) => openAccountEntry(element.dataset.cabinetView),
     'open-teacher-area': () => openAccountEntry('cab-teacher-section'),
+    'open-teacher-guide': () => openAccountEntry('cab-guide-section'),
     'open-promo-area': () => openAccountEntry('cab-promo-section'),
     'navigate-analysis': () => navigateWorkspace('analyzer-main'),
     'navigate-library': () => navigateWorkspace('neo-library-panel'),

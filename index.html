@@ -33,7 +33,7 @@
 
     <!-- Конфигурация Tailwind CSS и светлой/темной темы -->
     <script src="assets/js/theme.js"></script>
-    <link rel="stylesheet" href="assets/css/site.css?v=cabinet-v3">
+    <link rel="stylesheet" href="assets/css/site.css?v=teacher-guide-v1">
 </head>
 <body class="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 dark:bg-obsidian-bg dark:text-zinc-100 transition-colors duration-200 selection:bg-indigo-100 selection:text-indigo-900 dark:selection:bg-indigo-500/30 dark:selection:text-indigo-200">
 
@@ -62,11 +62,17 @@
                 <button type="button" class="neo-nav-item" data-on-click="navigate-analysis" title="Анализ"><i data-lucide="scan-text" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Анализ</span></button>
                 <button type="button" class="neo-nav-item" data-on-click="navigate-library" title="Медиатека"><i data-lucide="folder-open" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Медиатека</span></button>
                 <button data-on-click="open-student-submit-modal" id="header-student-btn" class="neo-nav-item" title="Войти как студент и сдать работу по 10-символьному коду комнаты"><i data-lucide="graduation-cap" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Сдать по коду</span></button>
-                <button type="button" class="neo-nav-item" data-on-click="open-teacher-area" title="Мои классы"><i data-lucide="users" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Мои классы</span></button>
+                <button type="button" id="neo-teacher-nav" class="neo-nav-item hidden" data-on-click="open-teacher-area" title="Мои классы"><i data-lucide="users" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Мои классы</span></button>
+                <button type="button" id="neo-guide-nav" class="neo-nav-item hidden" data-on-click="open-teacher-guide" title="Инструкция для преподавателя"><i data-lucide="book-open" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Инструкция</span></button>
                 <button type="button" class="neo-nav-item" data-on-click="open-promo-area" title="Промокоды"><i data-lucide="ticket" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Промокоды</span></button>
                 <button data-on-click="open-settings-modal" id="header-engine-btn" class="neo-nav-item" title="Настройки ИИ и выбор движка"><i data-lucide="sliders-horizontal" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Настройки ИИ <span id="header-engine-label" class="neo-engine-label">NeoScan Lite</span></span><span id="header-engine-dot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span></button>
                 <button type="button" id="neo-admin-nav" class="neo-nav-item hidden" data-on-click="open-admin-area" title="Администрирование"><i data-lucide="shield-check" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Администрирование</span></button>
                 <button type="button" class="neo-nav-item" data-on-click="open-share-modal" title="Поделиться"><i data-lucide="share" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Поделиться</span></button>
+            </div>
+            <div class="neo-nav-support">
+                <a class="neo-nav-item" href="https://t.me/neolow3" target="_blank" rel="noopener noreferrer" title="Связь с админом — @neolow3 (Telegram)" aria-label="Связь с админом в Telegram">
+                    <i data-lucide="send" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Связь с админом<span class="neo-engine-label">@neolow3 · Telegram</span></span>
+                </a>
             </div>
             <div class="neo-nav-bottom">
                 <button data-on-click="open-account-entry" id="header-auth-btn" class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-2xs transition" title="Личный кабинет"><i data-lucide="circle-user-round" class="neo-nav-icon" aria-hidden="true"></i><span id="header-auth-label" class="neo-nav-label">Войти</span></button>
@@ -823,6 +829,7 @@
             <nav class="cab-tabs" aria-label="Разделы кабинета">
                 <button type="button" id="tab-cab-profile-section" class="cab-tab" data-on-click="switch-cabinet-section" data-cabinet-view="cab-profile-section" aria-controls="cab-profile-section" aria-pressed="false"><i data-lucide="user-round" class="w-4 h-4" aria-hidden="true"></i><span>Профиль</span></button>
                 <button type="button" id="tab-cab-teacher-section" class="cab-tab hidden" data-on-click="switch-cabinet-section" data-cabinet-view="cab-teacher-section" aria-controls="cab-teacher-section" aria-pressed="false"><i data-lucide="graduation-cap" class="w-4 h-4" aria-hidden="true"></i><span>Мои классы</span></button>
+                <button type="button" id="tab-cab-guide-section" class="cab-tab hidden" data-on-click="switch-cabinet-section" data-cabinet-view="cab-guide-section" aria-controls="cab-guide-section" aria-pressed="false"><i data-lucide="book-open" class="w-4 h-4" aria-hidden="true"></i><span>Инструкция</span></button>
                 <button type="button" id="tab-cab-promo-section" class="cab-tab" data-on-click="switch-cabinet-section" data-cabinet-view="cab-promo-section" aria-controls="cab-promo-section" aria-pressed="false"><i data-lucide="ticket" class="w-4 h-4" aria-hidden="true"></i><span>Промокоды</span></button>
                 <button type="button" id="tab-cab-admin-section" class="cab-tab hidden" data-on-click="switch-cabinet-section" data-cabinet-view="cab-admin-section" aria-controls="cab-admin-section" aria-pressed="false"><i data-lucide="shield-check" class="w-4 h-4" aria-hidden="true"></i><span>Управление</span></button>
             </nav>
@@ -953,6 +960,37 @@
                         </div>
                     </div>
                 </div>
+
+                <section id="cab-guide-section" class="hidden space-y-4" aria-labelledby="cab-guide-title">
+                    <div>
+                        <h3 id="cab-guide-title" class="font-bold text-lg text-slate-900 dark:text-zinc-50">Руководство преподавателя</h3>
+                        <p class="mt-1 text-xs text-slate-500 dark:text-zinc-400">От первой проверки до контрольной работы и выгрузки результатов.</p>
+                    </div>
+                    <div class="rounded-xl border border-slate-200 dark:border-obsidian-border p-4 space-y-2">
+                        <h4 class="font-semibold flex items-center gap-2"><i data-lucide="scan-text" class="w-4 h-4 text-indigo-500"></i> Проверка отдельной работы</h4>
+                        <ol class="list-decimal pl-5 space-y-1.5 text-slate-600 dark:text-zinc-300">
+                            <li>Откройте «Анализ». Вставьте текст или код в редактор, загрузите файл либо выберите «Фото / OCR» и проверьте распознанный текст.</li>
+                            <li>В «Настройках ИИ» выберите режим: Lite — бесплатно, Plus — 1 кредит, Medium — 3, High — 5. OCR стоит 1 кредит.</li>
+                            <li>Нажмите «Проверить на ИИ». Изучите объяснения и выделенные фрагменты, задайте ученику вопросы из проверки понимания.</li>
+                            <li>При необходимости сохраните работу в медиатеку или экспортируйте отчёт в TXT / JSON.</li>
+                        </ol>
+                    </div>
+                    <div class="rounded-xl border border-slate-200 dark:border-obsidian-border p-4 space-y-2">
+                        <h4 class="font-semibold flex items-center gap-2"><i data-lucide="graduation-cap" class="w-4 h-4 text-indigo-500"></i> Контрольная работа для класса</h4>
+                        <ol class="list-decimal pl-5 space-y-1.5 text-slate-600 dark:text-zinc-300">
+                            <li>В «Мои классы» укажите название комнаты, время защиты (2, 3 или 5 минут), условие задачи или фото задания.</li>
+                            <li>При необходимости включите режим экзамена: он запрещает вставку и может завершить попытку при уходе со вкладки. Предупредите учеников заранее.</li>
+                            <li>Создайте комнату. Передайте ученикам код или ссылку комнаты.</li>
+                            <li>Ученики входят в свои аккаунты, открывают «Сдать по коду», вводят код, выполняют работу и проходят защиту.</li>
+                            <li>В списке комнат откройте сданные работы. Изучите работу и ответы ученика, при необходимости запустите анализ. Экспортируйте результаты в Excel.</li>
+                        </ol>
+                        <button type="button" data-on-click="switch-cabinet-section" data-cabinet-view="cab-teacher-section" class="mt-2 px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold">Перейти в «Мои классы»</button>
+                    </div>
+                    <div class="rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/25 p-4 text-xs text-amber-900 dark:text-amber-200 space-y-2">
+                        <h4 class="font-semibold">Как правильно оценивать результаты</h4>
+                        <p>Баллы NeoScanAI — ориентировочные признаки стиля, а не доказательство авторства или нарушения. Проверяйте контекст, работу и ответы ученика. Не снижайте оценку только из-за показателя ИИ. Не передавайте персональные данные учеников в чат поддержки.</p>
+                    </div>
+                </section>
 
                 <section id="cab-promo-section" class="hidden p-4 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-slate-200 dark:border-obsidian-border space-y-3">
                     <h3 class="font-bold">Промокоды</h3>
@@ -1200,11 +1238,11 @@
     <script src="assets/js/settings.js?v=neoscan-rapid-task-1" defer></script>
     <script src="assets/js/ui.js" defer></script>
     <script src="assets/js/supabase-client.js" defer></script>
-    <script src="assets/js/account.js?v=cabinet-v3" defer></script>
+    <script src="assets/js/account.js?v=teacher-guide-v1" defer></script>
     <script src="assets/js/classroom.js?v=exam-3" defer></script>
     <script src="assets/js/admin.js?v=cabinet-v3" defer></script>
     <script src="assets/js/promos.js" defer></script>
-    <script src="assets/js/events.js?v=cabinet-v3" defer></script>
+    <script src="assets/js/events.js?v=teacher-guide-v1" defer></script>
     <script src="assets/js/navigation.js?v=nav-b7494ee" defer></script>
 </body>
 </html>

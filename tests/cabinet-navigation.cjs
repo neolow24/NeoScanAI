@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const code = fs.readFileSync(path.join(__dirname,'../assets/js/account.js'),'utf8');
-const ids = ['cab-profile-section','cab-teacher-section','cab-promo-section','cab-admin-section'];
+const ids = ['cab-profile-section','cab-teacher-section','cab-guide-section','cab-promo-section','cab-admin-section'];
 function harness(profile) {
     const nodes = new Map(), calls = [];
     const get = id => {
@@ -56,4 +56,27 @@ test('loss of admin rights returns visible cabinet to profile',async()=>{
     h.run('currentProfile={role:"Студент",is_admin:false,is_super_admin:false}; updateCabinetAccess()');
     assert.deepEqual(h.visible(),['cab-profile-section']);
     assert.equal(h.get('neo-admin-nav').classList.contains('hidden'),true);
+});
+
+test('only teachers see classes and instructions; support is available to everyone',async()=>{
+    for (const [role,allowed] of [['Преподаватель',true],['Студент',false]]) {
+        const h=harness({role,is_admin:false});
+        await h.run('openAccountEntry()');
+        for(const id of ['neo-teacher-nav','neo-guide-nav','tab-cab-teacher-section','tab-cab-guide-section']) {
+            assert.equal(h.get(id).classList.contains('hidden'),!allowed,id);
+        }
+        await h.run("openAccountEntry('cab-guide-section')");
+        assert.deepEqual(h.visible(),[allowed?'cab-guide-section':'cab-profile-section']);
+        assert.deepEqual(h.calls,[]);
+        await h.run("openAccountEntry('cab-teacher-section')");
+        assert.deepEqual(h.visible(),[allowed?'cab-teacher-section':'cab-profile-section']);
+        assert.deepEqual(h.calls,allowed?['teacher']:[]);
+        h.run('currentUser=null; currentProfile=null; updateCabinetAccess()');
+        assert.equal(h.get('neo-teacher-nav').classList.contains('hidden'),true);
+        assert.equal(h.get('neo-guide-nav').classList.contains('hidden'),true);
+    }
+    const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+    assert.match(html,/href="https:\/\/t\.me\/neolow3"[^>]*rel="noopener noreferrer"/);
+    assert.match(html,/id="neo-teacher-nav" class="neo-nav-item hidden"/);
+    assert.match(html,/id="neo-guide-nav" class="neo-nav-item hidden"/);
 });

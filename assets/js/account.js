@@ -155,10 +155,10 @@ function updateAuthHeaderUI() {
     }
 }
 
-const CABINET_SECTIONS = ['cab-profile-section', 'cab-teacher-section', 'cab-promo-section', 'cab-admin-section'];
+const CABINET_SECTIONS = ['cab-profile-section', 'cab-teacher-section', 'cab-guide-section', 'cab-promo-section', 'cab-admin-section'];
 function canOpenCabinetSection(id) {
     if (!currentUser || !CABINET_SECTIONS.includes(id)) return false;
-    if (id === 'cab-teacher-section') return currentProfile?.role === 'Преподаватель';
+    if (id === 'cab-teacher-section' || id === 'cab-guide-section') return currentProfile?.role === 'Преподаватель';
     if (id === 'cab-admin-section') return Boolean(currentProfile?.is_admin);
     return true;
 }
@@ -172,7 +172,7 @@ function renderCabinetSection(requested) {
     const modalBox = document.getElementById('cabinet-modal')?.firstElementChild;
     if (modalBox) {
         modalBox.classList.remove('max-w-md', 'max-w-lg', 'max-w-2xl', 'max-w-3xl', 'max-w-4xl', 'max-w-5xl');
-        modalBox.classList.add(cabinetSection === 'cab-admin-section' ? 'max-w-5xl' : cabinetSection === 'cab-teacher-section' ? 'max-w-3xl' : 'max-w-lg');
+        modalBox.classList.add(cabinetSection === 'cab-admin-section' ? 'max-w-5xl' : (cabinetSection === 'cab-teacher-section' || cabinetSection === 'cab-guide-section') ? 'max-w-3xl' : 'max-w-lg');
     }
     const content = document.getElementById('cabinet-content');
     if (content) content.scrollTop = 0;
@@ -182,6 +182,8 @@ function updateCabinetAccess() {
     for (const id of CABINET_SECTIONS) {
         document.getElementById('tab-' + id)?.classList.toggle('hidden', !canOpenCabinetSection(id));
     }
+    document.getElementById('neo-teacher-nav')?.classList.toggle('hidden', !canOpenCabinetSection('cab-teacher-section'));
+    document.getElementById('neo-guide-nav')?.classList.toggle('hidden', !canOpenCabinetSection('cab-guide-section'));
     document.getElementById('neo-admin-nav')?.classList.toggle('hidden', !canOpenCabinetSection('cab-admin-section'));
     document.getElementById('owner-credit-promos')?.classList.toggle('hidden', !currentUser || !currentProfile?.is_super_admin);
     if (!canOpenCabinetSection(cabinetSection)) renderCabinetSection('cab-profile-section');
@@ -216,7 +218,7 @@ async function openAccountEntry(sectionId = 'cab-profile-section') {
     cabinet.classList.remove('hidden');
     lucide.createIcons();
 
-    if (sectionId === 'cab-teacher-section' && cabinetSection !== sectionId) showToast('Классы доступны преподавателям', 'info');
+    if ((sectionId === 'cab-teacher-section' || sectionId === 'cab-guide-section') && cabinetSection !== sectionId) showToast('Классы доступны преподавателям', 'info');
     if (cabinetSection === 'cab-teacher-section') await loadTeacherRooms();
     else if (cabinetSection === 'cab-admin-section') await loadAdminUsers();
     else if (cabinetSection === 'cab-promo-section' && currentProfile?.is_super_admin) await loadCreditPromos();
