@@ -10,6 +10,14 @@ let libraryMutationQueue=Promise.resolve(),libraryRoleRefresh=null;
 // and queue completion. A later action may supersede a not-yet-dispatched import.
 let libraryIntentGeneration=0;
 const protectedLibraryIds=new Set();
+// Confirmed records live in state.library; unsaved drafts never enter that list.
+const libraryDrafts=new Map();
+function commitLibraryRecords(items){
+    rememberProtectedItems(items);
+    const incoming=new Map(items.map(item=>[item.id,item]));
+    state.library=visibleLibraryItems([...items.filter(item=>!state.library.some(old=>old.id===item.id)),...state.library.map(item=>incoming.get(item.id)||item)]).slice(0,25);
+    libraryRevision++;renderLibrary();
+}
 function beginLibraryIntent(){if(typeof cancelOcrPreview==='function')cancelOcrPreview();return ++libraryIntentGeneration;}
 function libraryIntentCurrent(intent){return intent===libraryIntentGeneration;}
 function rememberProtectedItems(items){for(const item of items)if(item.teacherDerived===true)protectedLibraryIds.add(item.id);}
@@ -87,7 +95,7 @@ function requireWorkspace(s){if(!workspaceSnapshotCurrent(s))throw Object.assign
 function requireSession(s,session){requireWorkspace(s);if(!s.uid||!s.identity||session?.user?.id!==s.uid||accountSessionKey(session)!==s.identity||!session.access_token)throw new Error('Сессия не подтверждена');}
 function trackAccountRequest(controller){accountRequestControllers.add(controller);return controller;}
 function clearWorkspaceData(){
-    authFormGeneration++;authEntryRequest=null;passwordChangePending=null;forgotRequest=null;roleMutations.clear();latestRoleMutation=0;creditRevision++;creditOperations.clear();latestCreditOperation=0;creditReconcileNeeded=false;creditReconcileScheduled=false;libraryRevision++;libraryReadGeneration++;beginLibraryIntent();protectedLibraryIds.clear();libraryRoleRefresh=null;libraryPendingMutations.clear();libraryMutationQueue=Promise.resolve();
+    authFormGeneration++;authEntryRequest=null;passwordChangePending=null;forgotRequest=null;roleMutations.clear();latestRoleMutation=0;creditRevision++;creditOperations.clear();latestCreditOperation=0;creditReconcileNeeded=false;creditReconcileScheduled=false;libraryRevision++;libraryReadGeneration++;beginLibraryIntent();protectedLibraryIds.clear();libraryDrafts.clear();libraryRoleRefresh=null;libraryPendingMutations.clear();libraryMutationQueue=Promise.resolve();
     const forgot=document.getElementById("forgot-submit-btn");if(forgot)forgot.disabled=false;
     if(typeof invalidateRedeemPromo==='function')invalidateRedeemPromo();
     for(const c of accountRequestControllers)c.abort();accountRequestControllers.clear();
@@ -136,7 +144,7 @@ function applyAccountProfile(profile){
     const lostTeacher=prev?.role==='Преподаватель'&&profile?.role!=='Преподаватель';
     if(lostAdmin||lostOwner||lostTeacher){clearPrivilegedAccess({admin:lostAdmin||lostOwner,owner:lostOwner,teacher:lostTeacher});if(lostTeacher&&typeof invalidateAssignmentFileSession==='function')invalidateAssignmentFileSession();}
     if(lostTeacher&&typeof state!=='undefined'){
-        rememberProtectedItems(state.library);state.library=visibleLibraryItems(state.library);libraryRevision++;renderLibrary();
+        rememberProtectedItems(state.library);for(const [id,draft] of libraryDrafts)if(draft.item.teacherDerived||protectedLibraryIds.has(id))libraryDrafts.delete(id);state.library=visibleLibraryItems(state.library);libraryRevision++;renderLibrary();
     }
     if(typeof state!=='undefined'&&profile?.role==='Преподаватель'&&prev?.role!=='Преподаватель'){
         const snap=accountSnapshot();setTimeout(()=>{if(!accountSnapshotCurrent(snap)||currentProfile?.role!=='Преподаватель')return;if(libraryPendingMutations.size)libraryRoleRefresh=snap;else void syncLibraryFromCloud().catch(()=>{});},0);
@@ -312,7 +320,7 @@ function updateCreditsUI() {
     } else {
         if (badgeText) badgeText.textContent = 'Гость (0 кред.)';
         if (badge) {
-            badge.title = 'Войдите в аккаунт, чтобы получить +10 бесплатных кредитов';
+            badge.title = 'Создайте аккаунт и получите 50 бесплатных кредитов';
             badge.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 text-slate-600 border border-[#E2E8F0] dark:bg-obsidian-card dark:hover:bg-obsidian-panel dark:text-zinc-400 dark:border-obsidian-border transition';
         }
     }
@@ -628,7 +636,7 @@ async function syncLibraryFromCloud() {
 
     if (error) {
         console.warn('Cloud library load error:', error.message);
-        state.library = [];
+        showToast('Не удалось обновить медиатеку. Повторите позже.','warning');
     } else {
         // Всегда полностью заменяем список (даже если 0 файлов), чтобы не показывать чужие/локальные документы
         state.library = (data || []).filter(d=>!d.teacher_derived||currentProfile?.role==='Преподаватель').map(d => ({
@@ -640,27 +648,68 @@ async function syncLibraryFromCloud() {
     renderLibrary();
 }
 
-persistLibrary = function(snap=accountSnapshot(),items=state.library) {
-    // Строго облачное сохранение в аккаунт текущего пользователя (без localStorage)
-    if (!sb || !accountSnapshotCurrent(snap) || !state.library.length) return;
-    const rows = items.filter(item=>!item.teacherDerived||currentProfile?.role==='Преподаватель').slice(0, 25).map(item => ({
-        id: item.id, user_id: snap.uid, name: item.name, ext: item.ext,
-        size: item.size || '', time: item.time || '',
-        last_score: typeof item.lastScore === 'number' ? item.lastScore : null,
-        content: item.content, teacher_derived:item.teacherDerived===true
-    }));
-    if(!rows.length)return;
+persistLibrary = function(snap=accountSnapshot(),items=state.library,{writeback=false,notify=false}={}) {
+    if(!sb||!accountSnapshotCurrent(snap))return Promise.resolve({cancelled:true});
     const privilege=privilegedAccessGeneration;
-    return queueLibraryMutation(snap,()=>{const allowed=rows.filter(row=>!row.teacher_derived||(currentProfile?.role==='Преподаватель'&&privilege===privilegedAccessGeneration));return allowed.length?sb.from('user_documents').upsert(allowed,{onConflict:'id,user_id'}):{cancelled:true};}).then(({error})=>{if(error&&accountSnapshotCurrent(snap))showToast('Не удалось сохранить изменения медиатеки','warning');}).catch(()=>{if(accountSnapshotCurrent(snap))showToast('Не удалось сохранить изменения медиатеки','warning');});
-};
-
-deleteLibraryItem = function(e, id) {
-    e.stopPropagation();
-    if (!sb || !currentUser || accountSwitchPending) return;
-    const snap=accountSnapshot();beginLibraryIntent();
-    state.library = state.library.filter(x => x.id !== id);
-    if (state.currentDocId === id) state.currentDocId = null;
+    const allowed=item=>!(item.teacherDerived||protectedLibraryIds.has(item.id))||(currentProfile?.role==='Преподаватель'&&privilege===privilegedAccessGeneration);
+    const candidates=items.filter(allowed).slice(0,25).map(item=>({...item,teacherDerived:item.teacherDerived===true||protectedLibraryIds.has(item.id)}));
+    const drafts=new Map();
+    if(!writeback)for(const item of candidates)if(!state.library.some(x=>x.id===item.id)){
+        const draft={item,status:'pending'};libraryDrafts.set(item.id,draft);drafts.set(item.id,draft);
+    }
     renderLibrary();
-    return queueLibraryMutation(snap,()=>sb.from('user_documents').delete().eq('id',id).eq('user_id',snap.uid)).then(({error})=>{if(error&&accountSnapshotCurrent(snap))showToast('Не удалось удалить файл из медиатеки','warning');}).catch(()=>{if(accountSnapshotCurrent(snap))showToast('Не удалось удалить файл из медиатеки','warning');});
-};// =========================================================================
-// 15. РЕЖИМ «КЛАСС / КОНТРОЛЬНАЯ РАБОТА», STORAGE, СЕРВЕРНАЯ ЗАЩИТА И АНТИЧИТ
+    const fail=()=>{
+        if(!accountSnapshotCurrent(snap))return;
+        for(const [id,draft] of drafts)if(libraryDrafts.get(id)===draft)draft.status='failed';
+        renderLibrary();showToast('Не удалось сохранить изменения медиатеки. Повторите сохранение.','warning');
+    };
+    return queueLibraryMutation(snap,async()=>{
+        const accepted=candidates.filter(item=>allowed(item)&&(!writeback||state.library.some(x=>x.id===item.id)));
+        for(const [id,draft] of drafts)if(!accepted.some(item=>item.id===id)&&libraryDrafts.get(id)===draft)libraryDrafts.delete(id);
+        if(!accepted.length){renderLibrary();return {cancelled:true};}
+        const rows=accepted.map(item=>({id:item.id,user_id:snap.uid,name:item.name,ext:item.ext,size:item.size||'',time:item.time||'',last_score:typeof item.lastScore==='number'?item.lastScore:null,content:item.content,teacher_derived:item.teacherDerived}));
+        try{
+            const result=await sb.from('user_documents').upsert(rows,{onConflict:'id,user_id'});
+            if(result.error)throw result.error;
+            if(accountSnapshotCurrent(snap)){
+                rememberProtectedItems(accepted);
+                for(const item of accepted)if(drafts.has(item.id)&&libraryDrafts.get(item.id)===drafts.get(item.id))libraryDrafts.delete(item.id);
+                commitLibraryRecords(accepted.filter(allowed));
+                if(notify&&accepted.some(allowed))showToast(`Сохранено в Медиатеку аккаунта: «${accepted[0].name}»`,'success');
+            }
+            return {ok:true};
+        }catch(error){fail();return {error};}
+    });
+};
+function retryLibrarySave(e,id){
+    e.stopPropagation();
+    const draft=libraryDrafts.get(id);
+    if(draft?.status==='failed')return persistLibrary(accountSnapshot(),[draft.item],{notify:true});
+}
+deleteLibraryItem = function(e,id){
+    e.stopPropagation();
+    if(!sb||!currentUser||accountSwitchPending)return;
+    const snap=accountSnapshot(),privilege=privilegedAccessGeneration;
+    const item=state.library.find(x=>x.id===id)||libraryDrafts.get(id)?.item;
+    const protectedItem=item?.teacherDerived===true||protectedLibraryIds.has(id);
+    beginLibraryIntent();
+    return queueLibraryMutation(snap,async()=>{
+        if(protectedItem&&(currentProfile?.role!=='Преподаватель'||privilege!==privilegedAccessGeneration))return {cancelled:true};
+        try{
+            const draft=libraryDrafts.get(id);
+            if(draft?.status==='failed'&&!state.library.some(x=>x.id===id)){
+                libraryDrafts.delete(id);
+            }else{
+                let query=sb.from('user_documents').delete().eq('id',id).eq('user_id',snap.uid);
+                if(!protectedItem)query=query.eq('teacher_derived',false);
+                const result=await query;
+                if(result.error)throw result.error;
+                if(!accountSnapshotCurrent(snap))return;
+                libraryDrafts.delete(id);
+                state.library=state.library.filter(x=>x.id!==id);
+            }
+            if(state.currentDocId===id)state.currentDocId=null;
+            libraryRevision++;renderLibrary();
+        }catch(error){if(accountSnapshotCurrent(snap))showToast('Не удалось удалить файл из медиатеки','warning');return {error};}
+    });
+};

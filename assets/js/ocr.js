@@ -197,8 +197,6 @@ async function processImageOCR(file, name,{libraryIntent=beginLibraryIntent(),au
             content: extracted
         };
         if (sb && currentUser) {
-            state.library.unshift(newItem);
-            state.library = state.library.slice(0, 25);
             state.currentDocId = newItem.id;
         } else {
             state.currentDocId = null;

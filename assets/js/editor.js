@@ -71,20 +71,23 @@ async function clearAccountLibrary() {
     const question=teacherAtConfirm?'Удалить все доступные сохранённые файлы из Медиатеки?':'Удалить доступные файлы? Защищённые копии работ учеников останутся в аккаунте.';
     if (!confirm(question)) return;
 
-    const snap=accountSnapshot(),intent=beginLibraryIntent(),previous=state.library.slice(),privilege=privilegedAccessGeneration;
-    invalidateDocumentArtifacts();state.library=[];state.currentDocId=null;renderLibrary();
-    let error;try{({error}=await queueLibraryMutation(snap,()=>{
-        const query=sb.from('user_documents').delete().eq('user_id',snap.uid);
-        return teacherAtConfirm&&privilege===privilegedAccessGeneration&&currentProfile?.role==='Преподаватель'?query:query.eq('teacher_derived',false);
-    }));}catch(err){error=err;}
-    if(!accountSnapshotCurrent(snap)||!libraryIntentCurrent(intent))return;
-
-    if (error) {
-        state.library=visibleLibraryItems(previous);renderLibrary();
-        showToast(`Ошибка очистки Медиатеки: ${error.message}`, 'warning');
-        return;
-    }
-    showToast(teacherAtConfirm&&privilege===privilegedAccessGeneration&&currentProfile?.role==='Преподаватель'?'Доступные документы удалены':'Доступные документы удалены. Защищённые копии сохраняются.', 'info');
+    const snap=accountSnapshot(),privilege=privilegedAccessGeneration,clearedDrafts=new Map(libraryDrafts);
+    beginLibraryIntent();invalidateDocumentArtifacts();
+    return queueLibraryMutation(snap,async()=>{
+        const teacher=teacherAtConfirm&&privilege===privilegedAccessGeneration&&currentProfile?.role==='Преподаватель';
+        try{
+            const query=sb.from('user_documents').delete().eq('user_id',snap.uid);
+            const result=await (teacher?query:query.eq('teacher_derived',false));
+            if(result.error)throw result.error;
+            if(!accountSnapshotCurrent(snap))return;
+            const keep=item=>!teacher&&(item.teacherDerived||protectedLibraryIds.has(item.id));
+            state.library=visibleLibraryItems(state.library.filter(keep));
+            for(const [id,draft] of clearedDrafts)if(libraryDrafts.get(id)===draft&&!keep(draft.item))libraryDrafts.delete(id);
+            if(!state.library.some(x=>x.id===state.currentDocId)&&!libraryDrafts.has(state.currentDocId))state.currentDocId=null;
+            libraryRevision++;renderLibrary();
+            showToast(teacher?'Доступные документы удалены':'Доступные документы удалены. Защищённые копии сохраняются.','info');
+        }catch(error){if(accountSnapshotCurrent(snap))showToast(`Ошибка очистки Медиатеки: ${error.message}`,'warning');return {error};}
+    });
 }
 
 function resetLibraryDefaults() {
@@ -98,9 +101,11 @@ function renderLibrary() {
     const clearBtn = document.getElementById('library-clear-btn');
 
     const isAuthed = Boolean(typeof currentUser !== 'undefined' && currentUser);
+    const drafts=typeof libraryDrafts==='undefined'?[]:[...libraryDrafts.values()].map(d=>({...d.item,draftStatus:d.status}));
+    const displayed=[...drafts.filter(d=>!state.library.some(x=>x.id===d.id)),...state.library];
     if (badge) badge.textContent = isAuthed ? state.library.length : 0;
     if (subtitle) subtitle.textContent = isAuthed ? 'Личные файлы аккаунта — в 1 клик' : 'Личная медиатека доступна после входа';
-    if (clearBtn) clearBtn.classList.toggle('hidden', !isAuthed || state.library.length === 0);
+    if (clearBtn) clearBtn.classList.toggle('hidden', !isAuthed || displayed.length === 0);
 
     if (!isAuthed) {
         list.innerHTML = `
@@ -119,7 +124,7 @@ function renderLibrary() {
         return;
     }
 
-    if (!state.library.length) {
+    if (!displayed.length) {
         list.innerHTML = `<div class="py-10 px-3 text-center text-xs text-slate-400 dark:text-zinc-500">В вашем аккаунте пока нет сохраненных файлов. Загрузите файл, фото или нажмите «В медиатеку».</div>`;
         return;
     }
@@ -130,7 +135,7 @@ function renderLibrary() {
         pdf: 'file-spreadsheet', ocr: 'camera', txt: 'align-left'
     };
 
-    list.innerHTML = state.library.map(item => {
+    list.innerHTML = displayed.map(item => {
         const isActive = item.id === state.currentDocId;
         const icon = Object.hasOwn(iconMap, item.ext) ? iconMap[item.ext] : 'file';
         let scoreBadge = '';
@@ -160,6 +165,7 @@ function renderLibrary() {
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                     ${scoreBadge}
+                    ${item.draftStatus==='pending'?'<span class="text-xs text-slate-400">Сохранение…</span>':item.draftStatus==='failed'?'<span class="text-xs text-rose-500">Не сохранён</span><button data-on-click="retry-library-save" data-doc-id="'+escapeHtml(item.id)+'" class="text-xs text-indigo-500">Повторить</button>':''}
                     <button data-on-click="delete-library-item" data-doc-id="${escapeHtml(item.id)}" class="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition" title="Удалить из медиатеки">
                         <i data-lucide="x" class="w-3.5 h-3.5"></i>
                     </button>
@@ -172,7 +178,7 @@ function renderLibrary() {
 }
 
 function selectLibraryItem(id) {
-    const item = state.library.find(x => x.id === id);
+    const item = state.library.find(x => x.id === id)||libraryDrafts.get(id)?.item;
     if (!item) return;
     if ((item.teacherDerived||protectedLibraryIds.has(item.id)) && currentProfile?.role !== 'Преподаватель') return;
     newWorkspaceDocument();state.teacherDerived=item.teacherDerived===true||protectedLibraryIds.has(item.id);state.currentDocId = item.id;
@@ -212,12 +218,8 @@ function saveCurrentToLibrary() {
         ext, size: formatBytes(new Blob([text]).size), time: now, lastScore: null, content: text
     };
     rememberProtectedItems([newItem]);
-    state.library.unshift(newItem);
-    state.library = state.library.slice(0, 25);
     state.currentDocId = newItem.id;
-    persistLibrary(accountSnapshot(),[newItem]);
-    renderLibrary();
-    showToast(`Сохранено в Медиатеку аккаунта: «${newItem.name}»`, 'success');
+    return persistLibrary(accountSnapshot(),[newItem],{notify:true});
 }
 
 function loadPreset(key, autoRun = true) {
@@ -302,6 +304,7 @@ async function processFiles(fileList) {
     const snap=workspaceSnapshot();if(!workspaceSnapshotCurrent(snap))return;
     invalidateDocumentArtifacts();
     let intent=documentSnapshot(), imported=false;
+    const saves=[];
     const libraryIntent=beginLibraryIntent();
     const valid=()=>documentSnapshotCurrent(intent)&&libraryIntentCurrent(libraryIntent);
     const batch=snap.uid?beginLibraryMutation():null;
@@ -340,8 +343,6 @@ async function processFiles(fileList) {
         };
         if(!valid())return;
         if (sb && currentUser) {
-            state.library.unshift(newItem);
-            state.library = state.library.slice(0, 25);
             state.currentDocId = newItem.id;
         } else {
             state.currentDocId = null;
@@ -350,7 +351,7 @@ async function processFiles(fileList) {
         document.getElementById('source-input').value = text;
         document.getElementById('current-doc-name').textContent = newItem.name;
         imported=true;intent=documentSnapshot();
-        if (sb && snap.uid) void persistLibrary(snap,[newItem]);
+        if (sb && snap.uid) saves.push(persistLibrary(snap,[newItem]));
         handleEditorInput();renderLibrary();
     }
     if(!valid()||!imported)return;
@@ -358,7 +359,8 @@ async function processFiles(fileList) {
     switchInputTab('editor');
     handleEditorInput();
     runAnalysis();
-    showToast(`Файл «${state.currentDocName}» загружен`, 'success');
+    showToast(`Файл «${state.currentDocName}» открыт в редакторе`, 'success');
+    await Promise.all(saves);
     } finally {if(batch)endLibraryMutation(batch);}
 }
 

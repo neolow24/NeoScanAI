@@ -24,6 +24,7 @@ const uiActions = Object.freeze({
     'copy-room-link': (event, element) => copyRoomLink(element.dataset.roomCode),
     'copy-share-url': () => copyShareUrl(),
     'create-assignment-room': (event) => createAssignmentRoom(event),
+    'retry-library-save': (event, element) => retryLibrarySave(event, element.dataset.docId),
     'delete-library-item': (event, element) => deleteLibraryItem(event, element.dataset.docId),
     'dismiss-toast': (event, element) => element.parentElement.remove(),
     'download-text-report': () => downloadTextReport(),

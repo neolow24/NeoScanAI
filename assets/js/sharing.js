@@ -211,15 +211,13 @@ function importLibraryJson(e) {
                         if(accountSnapshotCurrent(snap))rememberProtectedItems(written);
                     }
                 }
-                if(!valid())return;
+                if(!accountSnapshotCurrent(snap))return;
                 const accepted=written.filter(item=>!item.teacherDerived||(currentProfile?.role==='Преподаватель'&&privilege===privilegedAccessGeneration));
-                state.library=visibleLibraryItems([...accepted,...state.library.filter(item=>!accepted.some(a=>a.id===item.id))]).slice(0,25);
-                // Commit inside the mutation so a deferred role refresh cannot overtake it.
-                libraryRevision++;renderLibrary();
-                if(sharePayload===modalPayload)closeShareModal();
+                commitLibraryRecords(accepted);
+                if(valid()&&sharePayload===modalPayload)closeShareModal();
                 showToast(`Импортировано: ${accepted.length}. Пропущено: ${items.length-accepted.length}. Существующие файлы сохранены.`, 'success');
             });
-        } catch(err){if(valid())showToast('Не удалось импортировать Медиатеку: '+(err?.message||'Ошибка сохранения'),'warning');}
+        } catch(err){if(accountSnapshotCurrent(snap))showToast('Не удалось импортировать Медиатеку: '+(err?.message||'Ошибка сохранения'),'warning');}
     };
     reader.onerror=()=>{if(valid())showToast('Не удалось прочитать JSON','warning');};
     reader.readAsText(file);

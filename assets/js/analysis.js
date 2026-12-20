@@ -224,13 +224,8 @@ function finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount) {
     state.lastAnalyzedText = run.text;
     if(typeof invalidateSharePayload==='function')invalidateSharePayload();
     state.lastReport = report;
-    const libItem = state.library.find(x => x.id === run.docId);
-    if (libItem) {
-        libItem.lastScore = report.aiProbability;
-        libItem.content = run.text;
-        persistLibrary(accountSnapshot(),[libItem]);
-        renderLibrary();
-    }
+    const libItem=state.library.find(x=>x.id===run.docId)||libraryDrafts.get(run.docId)?.item;
+    if(libItem)void persistLibrary(accountSnapshot(),[{...libItem,lastScore:report.aiProbability,content:run.text}],{writeback:true});
     document.getElementById('loading-panel').classList.add('hidden');
     document.getElementById('results-section').classList.remove('hidden');
     renderResults(report, engineLabel, usedCloud, piiMaskedCount);
