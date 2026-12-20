@@ -189,12 +189,12 @@ function importLibraryJson(e) {
         let items;
         try {items=parseLibraryImport(ev.target.result);}
         catch(err){if(valid())showToast('Неверный формат JSON: '+err.message,'warning');return;}
-        const privilege=privilegedAccessGeneration;
+        const privilege=privilegedAccessGeneration,teacherEpoch=teacherLibraryGeneration;
         try {
             await queueLibraryMutation(snap,async()=>{
                 if(!valid())return;
                 const allowed=item=>!protectedLibraryIds.has(item.id)&&(!item.teacherDerived||(currentProfile?.role==='Преподаватель'&&privilege===privilegedAccessGeneration));
-                const candidates=items.filter(item=>allowed(item)&&!state.library.some(existing=>existing.id===item.id));
+                const candidates=items.filter(item=>allowed(item)&&!libraryRecord(item.id));
                 let written=[];
                 if(candidates.length){
                     // Exclude IDs outside the 25-row window without replacing existing documents.
@@ -212,7 +212,7 @@ function importLibraryJson(e) {
                     }
                 }
                 if(!accountSnapshotCurrent(snap))return;
-                const accepted=written.filter(item=>!item.teacherDerived||(currentProfile?.role==='Преподаватель'&&privilege===privilegedAccessGeneration));
+                const accepted=written.filter(item=>!item.teacherDerived||(currentProfile?.role==='Преподаватель'&&teacherEpoch===teacherLibraryGeneration));
                 commitLibraryRecords(accepted);
                 if(valid()&&sharePayload===modalPayload)closeShareModal();
                 showToast(`Импортировано: ${accepted.length}. Пропущено: ${items.length-accepted.length}. Существующие файлы сохранены.`, 'success');

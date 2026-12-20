@@ -102,7 +102,7 @@ function renderLibrary() {
 
     const isAuthed = Boolean(typeof currentUser !== 'undefined' && currentUser);
     const drafts=typeof libraryDrafts==='undefined'?[]:[...libraryDrafts.values()].map(d=>({...d.item,draftStatus:d.status}));
-    const displayed=[...drafts.filter(d=>!state.library.some(x=>x.id===d.id)),...state.library];
+    const displayed=[...drafts,...state.library.filter(x=>!drafts.some(d=>d.id===x.id))];
     if (badge) badge.textContent = isAuthed ? state.library.length : 0;
     if (subtitle) subtitle.textContent = isAuthed ? 'Личные файлы аккаунта — в 1 клик' : 'Личная медиатека доступна после входа';
     if (clearBtn) clearBtn.classList.toggle('hidden', !isAuthed || displayed.length === 0);
@@ -165,7 +165,7 @@ function renderLibrary() {
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                     ${scoreBadge}
-                    ${item.draftStatus==='pending'?'<span class="text-xs text-slate-400">Сохранение…</span>':item.draftStatus==='failed'?'<span class="text-xs text-rose-500">Не сохранён</span><button data-on-click="retry-library-save" data-doc-id="'+escapeHtml(item.id)+'" class="text-xs text-indigo-500">Повторить</button>':''}
+                    ${item.draftStatus==='pending'?'<span class="text-xs text-slate-400">Сохранение…</span>':item.draftStatus==='failed'?'<span class="text-xs text-rose-500">Не подтверждён</span><button data-on-click="retry-library-save" data-doc-id="'+escapeHtml(item.id)+'" class="text-xs text-indigo-500">Повторить</button>':''}
                     <button data-on-click="delete-library-item" data-doc-id="${escapeHtml(item.id)}" class="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition" title="Удалить из медиатеки">
                         <i data-lucide="x" class="w-3.5 h-3.5"></i>
                     </button>
@@ -178,7 +178,7 @@ function renderLibrary() {
 }
 
 function selectLibraryItem(id) {
-    const item = state.library.find(x => x.id === id)||libraryDrafts.get(id)?.item;
+    const item = libraryRecord(id);
     if (!item) return;
     if ((item.teacherDerived||protectedLibraryIds.has(item.id)) && currentProfile?.role !== 'Преподаватель') return;
     newWorkspaceDocument();state.teacherDerived=item.teacherDerived===true||protectedLibraryIds.has(item.id);state.currentDocId = item.id;
@@ -262,6 +262,7 @@ function switchInputTab(tab) {
 function handleEditorInput(userEdit = false) {
     if(userEdit)invalidateDocumentArtifacts();
     const text = document.getElementById('source-input').value;
+    if(userEdit)updateLibraryDraftFromEditor();
     if (userEdit && state.currentDocId?.startsWith('preset_')) {
         state.currentDocId = null;
         state.currentDocName = 'Ввод из редактора';

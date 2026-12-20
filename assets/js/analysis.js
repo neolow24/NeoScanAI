@@ -122,7 +122,7 @@ async function runAnalysis(mode = state.config.mode) {
     if (mode === 'cloud_auto' && previousRun?.mode === mode && !previousRun.finished
         && previousRun.text === rawText && previousRun.docId === state.currentDocId) return;
 
-    const run = { text: rawText, docId: state.currentDocId, docName: state.currentDocName, mode, finished: false };
+    const run = { text: rawText, docId: state.currentDocId, recordToken:libraryRecordToken(libraryRecord(state.currentDocId)), docName: state.currentDocName, mode, finished: false };
     state.analysisRun = run;
     if(typeof invalidateSharePayload==='function')invalidateSharePayload();
     state.lastReport = null;
@@ -224,8 +224,8 @@ function finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount) {
     state.lastAnalyzedText = run.text;
     if(typeof invalidateSharePayload==='function')invalidateSharePayload();
     state.lastReport = report;
-    const libItem=state.library.find(x=>x.id===run.docId)||libraryDrafts.get(run.docId)?.item;
-    if(libItem)void persistLibrary(accountSnapshot(),[{...libItem,lastScore:report.aiProbability,content:run.text}],{writeback:true});
+    const libItem=libraryRecord(run.docId);
+    if(libItem&&run.recordToken&&libraryRecordToken(libItem)===run.recordToken)void persistLibrary(accountSnapshot(),[{...libItem,lastScore:report.aiProbability,content:run.text}],{writeback:true,recordToken:run.recordToken});
     document.getElementById('loading-panel').classList.add('hidden');
     document.getElementById('results-section').classList.remove('hidden');
     renderResults(report, engineLabel, usedCloud, piiMaskedCount);
