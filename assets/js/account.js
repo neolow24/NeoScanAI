@@ -6,6 +6,14 @@ let accountIdentity=null,recoveryIntent=null,recoveryRequestGeneration=0;
 let libraryRevision=0,libraryReadGeneration=0,authFormGeneration=0,passwordChangePending=null,forgotRequest=null,creditRevision=0;
 const libraryPendingMutations=new Set();
 let libraryMutationQueue=Promise.resolve(),libraryRoleRefresh=null;
+// User-initiated imports and mutations have a separate intent from cloud reads
+// and queue completion. A later action may supersede a not-yet-dispatched import.
+let libraryIntentGeneration=0;
+const protectedLibraryIds=new Set();
+function beginLibraryIntent(){if(typeof cancelOcrPreview==='function')cancelOcrPreview();return ++libraryIntentGeneration;}
+function libraryIntentCurrent(intent){return intent===libraryIntentGeneration;}
+function rememberProtectedItems(items){for(const item of items)if(item.teacherDerived===true)protectedLibraryIds.add(item.id);}
+function visibleLibraryItems(items){return items.filter(item=>!(item.teacherDerived||protectedLibraryIds.has(item.id))||currentProfile?.role==='Преподаватель');}
 function beginLibraryMutation(){libraryRevision++;const marker={};libraryPendingMutations.add(marker);return marker;}
 function endLibraryMutation(marker){
     if(libraryPendingMutations.delete(marker))libraryRevision++;
@@ -79,7 +87,7 @@ function requireWorkspace(s){if(!workspaceSnapshotCurrent(s))throw Object.assign
 function requireSession(s,session){requireWorkspace(s);if(!s.uid||!s.identity||session?.user?.id!==s.uid||accountSessionKey(session)!==s.identity||!session.access_token)throw new Error('Сессия не подтверждена');}
 function trackAccountRequest(controller){accountRequestControllers.add(controller);return controller;}
 function clearWorkspaceData(){
-    authFormGeneration++;authEntryRequest=null;passwordChangePending=null;forgotRequest=null;roleMutations.clear();latestRoleMutation=0;creditRevision++;creditOperations.clear();latestCreditOperation=0;creditReconcileNeeded=false;creditReconcileScheduled=false;libraryRevision++;libraryReadGeneration++;libraryPendingMutations.clear();libraryMutationQueue=Promise.resolve();
+    authFormGeneration++;authEntryRequest=null;passwordChangePending=null;forgotRequest=null;roleMutations.clear();latestRoleMutation=0;creditRevision++;creditOperations.clear();latestCreditOperation=0;creditReconcileNeeded=false;creditReconcileScheduled=false;libraryRevision++;libraryReadGeneration++;beginLibraryIntent();protectedLibraryIds.clear();libraryRoleRefresh=null;libraryPendingMutations.clear();libraryMutationQueue=Promise.resolve();
     const forgot=document.getElementById("forgot-submit-btn");if(forgot)forgot.disabled=false;
     if(typeof invalidateRedeemPromo==='function')invalidateRedeemPromo();
     for(const c of accountRequestControllers)c.abort();accountRequestControllers.clear();
@@ -128,7 +136,7 @@ function applyAccountProfile(profile){
     const lostTeacher=prev?.role==='Преподаватель'&&profile?.role!=='Преподаватель';
     if(lostAdmin||lostOwner||lostTeacher){clearPrivilegedAccess({admin:lostAdmin||lostOwner,owner:lostOwner,teacher:lostTeacher});if(lostTeacher&&typeof invalidateAssignmentFileSession==='function')invalidateAssignmentFileSession();}
     if(lostTeacher&&typeof state!=='undefined'){
-        state.library=state.library.filter(item=>!item.teacherDerived);libraryRevision++;renderLibrary();
+        rememberProtectedItems(state.library);state.library=visibleLibraryItems(state.library);libraryRevision++;renderLibrary();
     }
     if(typeof state!=='undefined'&&profile?.role==='Преподаватель'&&prev?.role!=='Преподаватель'){
         const snap=accountSnapshot();setTimeout(()=>{if(!accountSnapshotCurrent(snap)||currentProfile?.role!=='Преподаватель')return;if(libraryPendingMutations.size)libraryRoleRefresh=snap;else void syncLibraryFromCloud().catch(()=>{});},0);
@@ -627,6 +635,7 @@ async function syncLibraryFromCloud() {
             id: d.id, name: d.name, ext: d.ext, size: d.size,
             time: d.time, lastScore: d.last_score, content: d.content, teacherDerived:d.teacher_derived===true
         }));
+        rememberProtectedItems(state.library);
     }
     renderLibrary();
 }
@@ -648,7 +657,7 @@ persistLibrary = function(snap=accountSnapshot(),items=state.library) {
 deleteLibraryItem = function(e, id) {
     e.stopPropagation();
     if (!sb || !currentUser || accountSwitchPending) return;
-    const snap=accountSnapshot();
+    const snap=accountSnapshot();beginLibraryIntent();
     state.library = state.library.filter(x => x.id !== id);
     if (state.currentDocId === id) state.currentDocId = null;
     renderLibrary();

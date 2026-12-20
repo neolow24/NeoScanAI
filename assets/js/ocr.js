@@ -61,13 +61,22 @@ function compressImageToDataUrl(file, maxSide = 1280, quality = 0.82) {
 }
 
 let ocrGeneration=0;
-async function processImageOCR(file, name) {
+function cancelOcrPreview(){
+    ocrGeneration++;
+    document.getElementById('ocr-progress-card')?.classList?.add('hidden');
+    const thumb=document.getElementById('ocr-thumb');
+    if(thumb?.dataset?.prevObjectUrl){URL.revokeObjectURL(thumb.dataset.prevObjectUrl);delete thumb.dataset.prevObjectUrl;}
+    thumb?.removeAttribute?.('src');
+    for(const id of ['ocr-status-label','ocr-percent-label']){const el=document.getElementById(id);if(el)el.textContent='';}
+    const bar=document.getElementById('ocr-bar');if(bar)bar.style.width='0%';
+}
+async function processImageOCR(file, name,{libraryIntent=beginLibraryIntent(),autoAnalyze=true}={}) {
     const snap=workspaceSnapshot();if(!workspaceSnapshotCurrent(snap))return;
     invalidateDocumentArtifacts();
     const generation=++ocrGeneration,intent=documentSnapshot();
     const config={...state.config};
     const configCurrent=()=>Object.keys(config).every(k=>config[k]===state.config[k]);
-    const valid=()=>documentSnapshotCurrent(intent)&&generation===ocrGeneration&&configCurrent();
+    const valid=()=>documentSnapshotCurrent(intent)&&generation===ocrGeneration&&configCurrent()&&libraryIntentCurrent(libraryIntent);
     const requireIntent=()=>{if(!valid())throw new Error('Документ или настройки изменились');};
     const card = document.getElementById('ocr-progress-card');
     const thumb = document.getElementById('ocr-thumb');
@@ -202,12 +211,13 @@ async function processImageOCR(file, name) {
 
         switchInputTab('editor');
         handleEditorInput();
-        const committed=documentSnapshot();
-        setTimeout(() => {
-            if(!documentSnapshotCurrent(committed)||generation!==ocrGeneration||!configCurrent()||state.analysisRun)return;
+        const committed=documentSnapshot(),committedGeneration=ocrGeneration;
+        if(autoAnalyze)setTimeout(() => {
+            if(!documentSnapshotCurrent(committed)||committedGeneration!==ocrGeneration||!configCurrent()||state.analysisRun||!libraryIntentCurrent(libraryIntent))return;
             runAnalysis(config.mode);
         }, 350);
-        showToast(`Распознано через ${usedVisionEngine}! Запускаем экспертизу.`, 'success');
+        showToast(`Распознано через ${usedVisionEngine}!`, 'success');
+        return {snapshot:committed,imported:true};
     } catch (err) {
         if(!valid())return;
         const errMsg = formatOcrError(err);
@@ -215,6 +225,10 @@ async function processImageOCR(file, name) {
         pctLbl.textContent = '0%';
         bar.style.width = '0%';
         showToast('Ошибка OCR: ' + errMsg, 'warning');
+        return {snapshot:documentSnapshot(),imported:false};
+    } finally {
+        // Only the owner of the visible preview may clear it. A newer OCR has its own generation.
+        if(generation===ocrGeneration&&!valid())cancelOcrPreview();
     }
 }
 

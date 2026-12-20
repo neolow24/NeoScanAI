@@ -698,7 +698,7 @@
                         </button>
                     </div>
                     <p class="text-[11px] text-slate-500 dark:text-zinc-400">
-                        Текущий документ и итоги проверки кодируются в ссылку (<code class="font-mono">#share=...</code>) и автоматически открываются на другом устройстве.
+                        Личный документ и итоги проверки можно открыть по ссылке на другом устройстве. Для работ учеников доступна только ссылка на сайт.
                     </p>
                 </div>
 
@@ -713,10 +713,10 @@
                             <i data-lucide="file-text" class="w-3.5 h-3.5 text-indigo-600"></i> Скачать отчет (.txt)
                         </button>
                         <button data-on-click="export-library-json" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-panel hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-semibold flex items-center justify-center gap-1.5 transition">
-                            <i data-lucide="download-cloud" class="w-3.5 h-3.5 text-emerald-600"></i> Экспорт Медиатеки (.json)
+                            <i data-lucide="download-cloud" class="w-3.5 h-3.5 text-emerald-600"></i> Экспорт личных файлов (.json)
                         </button>
                         <button data-on-click="choose-file" data-input-id="import-library-input" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-panel hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-semibold flex items-center justify-center gap-1.5 transition">
-                            <i data-lucide="upload-cloud" class="w-3.5 h-3.5 text-amber-600"></i> Импорт Медиатеки (.json)
+                            <i data-lucide="upload-cloud" class="w-3.5 h-3.5 text-amber-600"></i> Импорт файлов без замены (.json)
                         </button>
                         <input type="file" id="import-library-input" class="hidden" accept=".json" data-on-change="import-library-json">
                     </div>
@@ -1246,16 +1246,16 @@
     </dialog>
 
     <script src="assets/js/presets.js" defer></script>
-    <script src="assets/js/editor.js?v=lr-review-v1" defer></script>
-    <script src="assets/js/ocr.js?v=lr-review-v1" defer></script>
+    <script src="assets/js/editor.js?v=dr-review-v1" defer></script>
+    <script src="assets/js/ocr.js?v=dr-review-v1" defer></script>
     <script src="assets/js/analysis-core.js" defer></script>
     <script src="assets/js/analysis.js?v=lr-review-v1" defer></script>
     <script src="assets/js/results.js" defer></script>
-    <script src="assets/js/sharing.js?v=lr-review-v1" defer></script>
-    <script src="assets/js/settings.js?v=lr-review-v1" defer></script>
+    <script src="assets/js/sharing.js?v=dr-review-v1" defer></script>
+    <script src="assets/js/settings.js?v=dr-review-v1" defer></script>
     <script src="assets/js/ui.js" defer></script>
     <script src="assets/js/supabase-client.js?v=security-session-v1" defer></script>
-    <script src="assets/js/account.js?v=lr-review-v1" defer></script>
+    <script src="assets/js/account.js?v=dr-review-v1" defer></script>
     <script src="assets/js/classroom.js?v=session-isolation-v4" defer></script>
     <script src="assets/js/assignment-files.js?v=session-isolation-v2" defer></script>
     <script src="assets/js/admin.js?v=session-isolation-v4" defer></script>

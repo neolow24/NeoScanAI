@@ -66,7 +66,7 @@ function saveSettings() {
         localStorage.setItem('neoscan_endpoint', state.config.endpoint);
         localStorage.setItem('neoscan_mask_pii', String(state.config.maskPii));
     } catch (e) {}
-    if(typeof ocrGeneration!=='undefined'&&Object.keys(previousConfig).some(k=>previousConfig[k]!==state.config[k]))ocrGeneration++;
+    if(typeof cancelOcrPreview==='function'&&Object.keys(previousConfig).some(k=>previousConfig[k]!==state.config[k]))cancelOcrPreview();
     memoryAnalysisCache.clear();
     updateHeaderEngineBadge();
     closeSettingsModal();

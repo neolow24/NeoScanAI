@@ -67,18 +67,24 @@ async function clearAccountLibrary() {
         showToast('Войдите в аккаунт для управления своей Медиатекой', 'warning');
         return;
     }
-    if (!state.library.length) return;
-    if (!confirm('Очистить все сохраненные файлы из Медиатеки вашего аккаунта?')) return;
+    const teacherAtConfirm=currentProfile?.role==='Преподаватель';
+    const question=teacherAtConfirm?'Удалить все доступные сохранённые файлы из Медиатеки?':'Удалить доступные файлы? Защищённые копии работ учеников останутся в аккаунте.';
+    if (!confirm(question)) return;
 
-    const snap=accountSnapshot();invalidateDocumentArtifacts();state.library=[];state.currentDocId=null;renderLibrary();
-    let error;try{({error}=await queueLibraryMutation(snap,()=>sb.from('user_documents').delete().eq('user_id',snap.uid)));}catch(err){error=err;}
-    if(!accountSnapshotCurrent(snap))return;
+    const snap=accountSnapshot(),intent=beginLibraryIntent(),previous=state.library.slice(),privilege=privilegedAccessGeneration;
+    invalidateDocumentArtifacts();state.library=[];state.currentDocId=null;renderLibrary();
+    let error;try{({error}=await queueLibraryMutation(snap,()=>{
+        const query=sb.from('user_documents').delete().eq('user_id',snap.uid);
+        return teacherAtConfirm&&privilege===privilegedAccessGeneration&&currentProfile?.role==='Преподаватель'?query:query.eq('teacher_derived',false);
+    }));}catch(err){error=err;}
+    if(!accountSnapshotCurrent(snap)||!libraryIntentCurrent(intent))return;
 
     if (error) {
+        state.library=visibleLibraryItems(previous);renderLibrary();
         showToast(`Ошибка очистки Медиатеки: ${error.message}`, 'warning');
         return;
     }
-    showToast('Личная Медиатека аккаунта очищена', 'info');
+    showToast(teacherAtConfirm&&privilege===privilegedAccessGeneration&&currentProfile?.role==='Преподаватель'?'Доступные документы удалены':'Доступные документы удалены. Защищённые копии сохраняются.', 'info');
 }
 
 function resetLibraryDefaults() {
@@ -168,8 +174,8 @@ function renderLibrary() {
 function selectLibraryItem(id) {
     const item = state.library.find(x => x.id === id);
     if (!item) return;
-    if (item.teacherDerived && currentProfile?.role !== 'Преподаватель') return;
-    newWorkspaceDocument();state.teacherDerived=item.teacherDerived===true;state.currentDocId = item.id;
+    if ((item.teacherDerived||protectedLibraryIds.has(item.id)) && currentProfile?.role !== 'Преподаватель') return;
+    newWorkspaceDocument();state.teacherDerived=item.teacherDerived===true||protectedLibraryIds.has(item.id);state.currentDocId = item.id;
     state.currentDocName = item.name;
     document.getElementById('source-input').value = item.content;
     document.getElementById('current-doc-name').textContent = item.name;
@@ -195,6 +201,7 @@ function saveCurrentToLibrary() {
     }
     const text = document.getElementById('source-input').value.trim();
     if (!text) return showToast('Поле редактора пустое — нечего сохранять.', 'warning');
+    beginLibraryIntent();
     const info = detectContentType(text);
     const ext = info.isCode ? info.ext : 'txt';
     const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
@@ -204,6 +211,7 @@ function saveCurrentToLibrary() {
         name: state.currentDocName || `Документ_${state.library.length + 1}.${ext}`,
         ext, size: formatBytes(new Blob([text]).size), time: now, lastScore: null, content: text
     };
+    rememberProtectedItems([newItem]);
     state.library.unshift(newItem);
     state.library = state.library.slice(0, 25);
     state.currentDocId = newItem.id;
@@ -294,7 +302,8 @@ async function processFiles(fileList) {
     const snap=workspaceSnapshot();if(!workspaceSnapshotCurrent(snap))return;
     invalidateDocumentArtifacts();
     let intent=documentSnapshot(), imported=false;
-    const valid=()=>documentSnapshotCurrent(intent);
+    const libraryIntent=beginLibraryIntent();
+    const valid=()=>documentSnapshotCurrent(intent)&&libraryIntentCurrent(libraryIntent);
     const batch=snap.uid?beginLibraryMutation():null;
     try {
     for (const file of Array.from(fileList)) {
@@ -302,8 +311,10 @@ async function processFiles(fileList) {
         const ext = (file.name.split('.').pop() || 'txt').toLowerCase();
         if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
             switchInputTab('ocr');
-            await processImageOCR(file, file.name);
-            return;
+            const result=await processImageOCR(file,file.name,{libraryIntent,autoAnalyze:false});
+            if(!result||!libraryIntentCurrent(libraryIntent)||!documentSnapshotCurrent(result.snapshot))return;
+            intent=result.snapshot;imported=imported||result.imported;
+            continue;
         }
         let text = '';
         try {
@@ -405,6 +416,7 @@ let documentGeneration=0;
 function documentSnapshot(){return {account:workspaceSnapshot(),generation:documentGeneration,teacher:state.teacherDerived===true,privileged:privilegedAccessGeneration,text:document.getElementById('source-input')?.value||'',name:state.currentDocName};}
 function documentSnapshotCurrent(s){return workspaceSnapshotCurrent(s.account)&&s.generation===documentGeneration&&s.text===(document.getElementById('source-input')?.value||'')&&s.name===state.currentDocName&&(!s.teacher||(currentProfile?.role==='Преподаватель'&&s.privileged===privilegedAccessGeneration));}
 function invalidateDocumentArtifacts(){
+    if(typeof cancelOcrPreview==='function')cancelOcrPreview();
     documentGeneration++;state.analysisRun=null;state.lastReport=null;state.lastAnalyzedText='';
     for(const id of ['loading-panel','results-section'])document.getElementById(id)?.classList?.add('hidden');
     for(const id of ['author-defense-container','highlighted-segments-container','forensics-3part-container','formatting-metrics-list','formatting-summary-box','lexical-tags-container','reverse-qa-container','xai-factors-container','verdict-description','result-meta-line']){const el=document.getElementById(id);if(el)el.textContent='';}

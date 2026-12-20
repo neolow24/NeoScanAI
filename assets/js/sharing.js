@@ -25,15 +25,20 @@ function base64ToUtf8(b64) {
     return new TextDecoder().decode(bytes);
 }
 function getBaseSiteUrl() { return window.location.protocol.startsWith('http') ? `${window.location.origin}${window.location.pathname}` : window.location.href.split(/[?#]/)[0]; }
+function restrictedDocumentExport(){return state.teacherDerived===true;}
 function buildCurrentShareUrl(mode) {
     const base = getBaseSiteUrl();
-    if (mode === 'site') return base;
+    if (mode === 'site'||restrictedDocumentExport()) return base;
     const text = (document.getElementById('source-input').value || '').slice(0, 2600);
     if (!text.trim()) return base;
     return `${base}#share=${utf8ToBase64(JSON.stringify({ n: state.currentDocName, c: text, s: state.lastReport ? state.lastReport.aiProbability : null }))}`;
 }
 function setShareUrlMode(mode) {
     const snap=documentSnapshot();if(!documentSnapshotCurrent(snap))return;
+    const restricted=restrictedDocumentExport();
+    if(restricted&&mode==='analysis'){mode='site';showToast('Ссылки на работы учеников отключены. Можно поделиться сайтом.','warning');}
+    document.getElementById('share-mode-analysis').disabled=restricted;
+    document.getElementById('share-mode-analysis').title=restricted?'Работы учеников нельзя публиковать по ссылке':'';
     state.shareUrlMode = mode;
     const activeCls = 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white dark:bg-obsidian-card text-slate-900 dark:text-zinc-100 shadow-2xs transition';
     const idleCls = 'px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-zinc-400 transition';
@@ -56,9 +61,10 @@ async function nativeShareLink() {
     const payload=sharePayload,snap=payload?.snap||documentSnapshot();
     const valid=()=>documentSnapshotCurrent(snap)&&(!payload||sharePayload===payload);if(!valid()){if(payload)invalidateSharePayload();return;}
     const url = payload?.url||buildCurrentShareUrl(state.shareUrlMode);
-    const scoreText = state.lastReport ? ` (${state.lastReport.aiProbability}% ИИ — ${state.lastReport.verdictTitle})` : '';
+    const restricted=restrictedDocumentExport(),siteOnly=restricted||state.shareUrlMode==='site';
+    const scoreText = !siteOnly&&state.lastReport ? ` (${state.lastReport.aiProbability}% ИИ — ${state.lastReport.verdictTitle})` : '';
     if (navigator.share) {
-        try { await navigator.share({ title: `NeoScanAI — ${state.currentDocName}`, text: `Результат проверки «${state.currentDocName}» в NeoScanAI${scoreText}`, url }); if(valid())showToast('Отправлено через системное меню / AirDrop', 'success'); return; }
+        try { await navigator.share({ title: siteOnly?'NeoScanAI':`NeoScanAI — ${state.currentDocName}`, text: siteOnly?'NeoScanAI — проверка учебных работ':`Результат проверки «${state.currentDocName}» в NeoScanAI${scoreText}`, url }); if(valid())showToast('Отправлено через системное меню / AirDrop', 'success'); return; }
         catch (err) { if (err.name === 'AbortError') return; }
     }
     if(!valid())return;
@@ -71,6 +77,7 @@ function generatePlainTextReport() {
     return ['VERISCAN AI v5.0 — ОТЧЕТ', `Документ: ${state.currentDocName}`, `Тип: ${r.contentType}`, `Вероятность ИИ: ${r.aiProbability}% (${r.verdictTitle})`, `Обоснование: ${r.verdictSummary}`, '', '--- ВОПРОСЫ ДЛЯ ДОПРОСА АВТОРА ---', ...(r.defenseQuestions || []).map((q, i) => `${i + 1}. [${q.target}] ${q.question}\n   Эталон: ${q.expectedAnswer}`)].join('\n');
 }
 async function nativeShareReportFile() {
+    if(restrictedDocumentExport()){showToast('Системная отправка отчёта по работе ученика отключена.','warning');return;}
     const snap=documentSnapshot(),report=state.lastReport,valid=()=>documentSnapshotCurrent(snap)&&state.lastReport===report;if(!valid()||!report)return;
     const text = generatePlainTextReport();
     const fileName = `NeoScanAI_Report_${state.currentDocName.replace(/[^a-zA-Z0-9а-яА-Я_-]/g, '_')}.txt`;
@@ -98,6 +105,7 @@ async function copyShareUrl() {
     if(valid())showToast(ok ? 'Ссылка скопирована!' : 'Скопируйте ссылку вручную.', ok ? 'success' : 'warning');
 }
 async function copyJsonReport() {
+    if(restrictedDocumentExport()){showToast('Копирование JSON-отчёта работы ученика отключено.','warning');return;}
     const report=state.lastReport;if(!report)return;
     const snap=documentSnapshot(),valid=()=>documentSnapshotCurrent(snap)&&state.lastReport===report;if(!valid())return;
     const ok = await reliableCopy(JSON.stringify(report, null, 2),valid);
@@ -125,6 +133,7 @@ function tryRestoreFromShareHash() {
     if (!window.location.hash || !window.location.hash.startsWith('#share=')) return false;
     try {
         const decoded = JSON.parse(base64ToUtf8(window.location.hash.slice('#share='.length)));
+        if(decoded?.teacherDerived===true||decoded?.teacher_derived===true){showToast('Публичная ссылка на учебную работу не поддерживается.','warning');return false;}
         if (typeof decoded?.c==='string' && decoded.c.trim() && decoded.c.length<=2600) {
             const payload={c:decoded.c,n:typeof decoded.n==='string'?decoded.n.slice(0,255):'Общий_документ.txt'};
             applySharedDocument(payload);
@@ -136,32 +145,82 @@ function tryRestoreFromShareHash() {
 }
 function exportLibraryJson() {
     if(accountSwitchPending)return;
-    const blob = new Blob([JSON.stringify(state.library, null, 2)], { type: 'application/json' });
+    const personal=state.library.filter(item=>!item.teacherDerived&&!protectedLibraryIds.has(item.id));
+    const blob = new Blob([JSON.stringify(personal, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); const a = document.createElement('a');
     a.href = url; a.download = 'neoscan_mediateka.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
-    showToast('Медиатека экспортирована в JSON', 'success');
+    showToast(personal.length===state.library.length?'Медиатека экспортирована в JSON':'Личные файлы экспортированы. Защищённые работы учеников не включены.', 'success');
+}
+
+// Merge, never replace the cloud library. Existing IDs are not overwritten.
+// Validate the whole selected payload before any writes, then publish only after
+// a successful database response (RLS is authoritative).
+function parseLibraryImport(raw) {
+    const data=JSON.parse(raw);
+    if(!Array.isArray(data)||data.length>25)throw new Error('Ожидается JSON-массив до 25 документов');
+    const ids=new Set();
+    return data.map(item=>{
+        if(!item||typeof item!=='object'||Array.isArray(item))throw new Error('Некорректный документ');
+        const {id,name,content}=item,ext=item.ext??'txt';
+        if(typeof id!=='string'||!id.trim()||id.length>120||ids.has(id)||typeof name!=='string'||!name.trim()||name.length>255||typeof content!=='string'||typeof ext!=='string'||ext.length>32||!ext.trim())throw new Error('Некорректные поля или повторяющийся ID');
+        const bytes=typeof TextEncoder==='function'?new TextEncoder().encode(content).length:content.length*3;
+        if(bytes>1000000)throw new Error('Документ превышает 1 МБ');
+        if(('teacherDerived' in item&&typeof item.teacherDerived!=='boolean')||('teacher_derived' in item&&typeof item.teacher_derived!=='boolean'))throw new Error('Некорректная маркировка документа');
+        ids.add(id);
+        const metadata=(value,max)=>typeof value==='string'?value.slice(0,max):'';
+        return {id,name,content,ext,size:metadata(item.size,64),time:metadata(item.time,64),lastScore:Number.isInteger(item.lastScore)&&item.lastScore>=0&&item.lastScore<=100?item.lastScore:null,teacherDerived:item.teacherDerived===true||item.teacher_derived===true};
+    });
 }
 function importLibraryJson(e) {
     const file = e.target.files?.[0]; if (!file) return;
+    e.target.value='';
     if (!sb || !currentUser) {
-        e.target.value = '';
         showToast('Войдите в аккаунт для импорта в личную Медиатеку', 'warning');
         return;
     }
+    if(file.size>30000000){showToast('JSON слишком большой (до 30 МБ)','warning');return;}
     const snap=accountSnapshot();if(!accountSnapshotCurrent(snap))return;
+    const intent=beginLibraryIntent();
+    const modalPayload=sharePayload;
+    const valid=()=>accountSnapshotCurrent(snap)&&libraryIntentCurrent(intent);
     const reader = new FileReader();
-    reader.onload = ev => {
-        if(!accountSnapshotCurrent(snap))return;
+    reader.onload = async ev => {
+        if(!valid())return;
+        let items;
+        try {items=parseLibraryImport(ev.target.result);}
+        catch(err){if(valid())showToast('Неверный формат JSON: '+err.message,'warning');return;}
+        const privilege=privilegedAccessGeneration;
         try {
-            const data = JSON.parse(ev.target.result);
-            if (Array.isArray(data)) {
-                state.library = data.filter(item=>item&&typeof item==='object'&&(!item.teacherDerived||currentProfile?.role==='Преподаватель')).slice(0,25).map(item=>({...item,teacherDerived:!!item.teacherDerived}));
-                persistLibrary(snap);
-                renderLibrary();
-                closeShareModal();
-                showToast(`Импортировано в ваш аккаунт: ${state.library.length}`, 'success');
-            }
-        } catch (err) { showToast('Неверный формат JSON', 'warning'); }
+            await queueLibraryMutation(snap,async()=>{
+                if(!valid())return;
+                const allowed=item=>!protectedLibraryIds.has(item.id)&&(!item.teacherDerived||(currentProfile?.role==='Преподаватель'&&privilege===privilegedAccessGeneration));
+                const candidates=items.filter(item=>allowed(item)&&!state.library.some(existing=>existing.id===item.id));
+                let written=[];
+                if(candidates.length){
+                    // Exclude IDs outside the 25-row window without replacing existing documents.
+                    const existing=await sb.from('user_documents').select('id').eq('user_id',snap.uid).in('id',candidates.map(x=>x.id));
+                    if(!valid())return;
+                    if(existing.error)throw existing.error;
+                    const ids=new Set((existing.data||[]).map(row=>row.id));
+                    written=candidates.filter(item=>allowed(item)&&!ids.has(item.id));
+                    if(written.length){
+                        const rows=written.map(item=>({id:item.id,user_id:snap.uid,name:item.name,ext:item.ext,content:item.content,size:item.size,time:item.time,last_score:item.lastScore,teacher_derived:item.teacherDerived}));
+                        // INSERT-only prevents even an unseen collision from overwriting a row.
+                        const result=await sb.from('user_documents').insert(rows);
+                        if(result.error)throw result.error;
+                        if(accountSnapshotCurrent(snap))rememberProtectedItems(written);
+                    }
+                }
+                if(!valid())return;
+                const accepted=written.filter(item=>!item.teacherDerived||(currentProfile?.role==='Преподаватель'&&privilege===privilegedAccessGeneration));
+                state.library=visibleLibraryItems([...accepted,...state.library.filter(item=>!accepted.some(a=>a.id===item.id))]).slice(0,25);
+                // Commit inside the mutation so a deferred role refresh cannot overtake it.
+                libraryRevision++;renderLibrary();
+                if(sharePayload===modalPayload)closeShareModal();
+                showToast(`Импортировано: ${accepted.length}. Пропущено: ${items.length-accepted.length}. Существующие файлы сохранены.`, 'success');
+            });
+        } catch(err){if(valid())showToast('Не удалось импортировать Медиатеку: '+(err?.message||'Ошибка сохранения'),'warning');}
     };
-    reader.readAsText(file); e.target.value = '';
+    reader.onerror=()=>{if(valid())showToast('Не удалось прочитать JSON','warning');};
+    reader.readAsText(file);
 }
