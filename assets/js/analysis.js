@@ -228,7 +228,7 @@ function finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount) {
     if (libItem) {
         libItem.lastScore = report.aiProbability;
         libItem.content = run.text;
-        persistLibrary();
+        persistLibrary(accountSnapshot(),[libItem]);
         renderLibrary();
     }
     document.getElementById('loading-panel').classList.add('hidden');

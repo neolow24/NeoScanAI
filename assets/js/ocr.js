@@ -62,9 +62,13 @@ function compressImageToDataUrl(file, maxSide = 1280, quality = 0.82) {
 
 let ocrGeneration=0;
 async function processImageOCR(file, name) {
-    const snap=workspaceSnapshot(),generation=++ocrGeneration;
-    const valid=()=>workspaceSnapshotCurrent(snap)&&generation===ocrGeneration;
-    if(!valid())return;
+    const snap=workspaceSnapshot();if(!workspaceSnapshotCurrent(snap))return;
+    invalidateDocumentArtifacts();
+    const generation=++ocrGeneration,intent=documentSnapshot();
+    const config={...state.config};
+    const configCurrent=()=>Object.keys(config).every(k=>config[k]===state.config[k]);
+    const valid=()=>documentSnapshotCurrent(intent)&&generation===ocrGeneration&&configCurrent();
+    const requireIntent=()=>{if(!valid())throw new Error('Документ или настройки изменились');};
     const card = document.getElementById('ocr-progress-card');
     const thumb = document.getElementById('ocr-thumb');
     const statusLbl = document.getElementById('ocr-status-label');
@@ -99,7 +103,7 @@ async function processImageOCR(file, name) {
                 statusLbl.textContent = `Распознавание через Vision API (${state.config.model || 'custom'})...`;
                 pctLbl.textContent = '45%';
                 bar.style.width = '45%';
-                extracted = await extractTextWithVisionAPI(file,snap);
+                extracted = await extractTextWithVisionAPI(file,snap,requireIntent);
                 if(!valid())return;
                 if (extracted) usedVisionEngine = 'Vision API';
             } catch (vErr) {
@@ -125,7 +129,7 @@ async function processImageOCR(file, name) {
                     statusLbl.textContent = 'Распознавание рукописи и текста (Cloud Vision • -1 кред.)...';
                     pctLbl.textContent = '45%';
                     bar.style.width = '45%';
-                    extracted = await extractTextWithCloudVision(file,snap);
+                    extracted = await extractTextWithCloudVision(file,snap,requireIntent);
                     if(!valid())return;
                     if (extracted) usedVisionEngine = 'Cloud Vision (-1 кред.)';
                 } catch (cErr) {
@@ -175,7 +179,7 @@ async function processImageOCR(file, name) {
 
         const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
         const newItem = {
-            id: 'ocr_' + Date.now(),
+            id: 'ocr_' + Date.now() + '_' + Math.random().toString(36).slice(2),
             name: `[OCR] ${name}`,
             ext: 'ocr',
             size: formatBytes(file.size),
@@ -193,14 +197,15 @@ async function processImageOCR(file, name) {
         newWorkspaceDocument();state.currentDocName = newItem.name;
         document.getElementById('source-input').value = extracted;
         document.getElementById('current-doc-name').textContent = newItem.name;
-        if (sb && snap.uid) persistLibrary(snap);
+        if (sb && snap.uid) void persistLibrary(snap,[newItem]);
         renderLibrary();
 
+        switchInputTab('editor');
+        handleEditorInput();
+        const committed=documentSnapshot();
         setTimeout(() => {
-            if(!valid())return;
-            switchInputTab('editor');
-            handleEditorInput();
-            runAnalysis();
+            if(!documentSnapshotCurrent(committed)||generation!==ocrGeneration||!configCurrent()||state.analysisRun)return;
+            runAnalysis(config.mode);
         }, 350);
         showToast(`Распознано через ${usedVisionEngine}! Запускаем экспертизу.`, 'success');
     } catch (err) {
@@ -213,14 +218,14 @@ async function processImageOCR(file, name) {
     }
 }
 
-async function extractTextWithCloudVision(file,snap=workspaceSnapshot()) {
+async function extractTextWithCloudVision(file,snap=workspaceSnapshot(),requireIntent=()=>{}) {
     requireWorkspace(snap);
     if (!sb) throw new Error('Supabase не подключен');
     const { data: { session },error } = await sb.auth.getSession();
-    if(error)throw error;requireSession(snap,session);
+    if(error)throw error;requireSession(snap,session);requireIntent();
 
     const imageBase64 = await compressImageToDataUrl(file, 1280, 0.82);
-    requireWorkspace(snap);
+    requireWorkspace(snap);requireIntent();
     const controller = trackAccountRequest(new AbortController());
     const timeoutId = setTimeout(() => controller.abort(), 45000);
     const creditOp=beginCreditOperation(snap);
@@ -268,10 +273,10 @@ async function extractTextWithCloudVision(file,snap=workspaceSnapshot()) {
     }
 }
 
-async function extractTextWithVisionAPI(file,snap=workspaceSnapshot()) {
+async function extractTextWithVisionAPI(file,snap=workspaceSnapshot(),requireIntent=()=>{}) {
     requireWorkspace(snap);
     const imageBase64 = await compressImageToDataUrl(file, 1280, 0.82);
-    requireWorkspace(snap);
+    requireWorkspace(snap);requireIntent();
     const controller = trackAccountRequest(new AbortController());
     const timeoutId = setTimeout(() => controller.abort(), 45000);
 

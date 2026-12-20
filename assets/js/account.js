@@ -5,9 +5,12 @@ let accountSessionGeneration=0,profileLoadGeneration=0,privilegedAccessGeneratio
 let accountIdentity=null,recoveryIntent=null,recoveryRequestGeneration=0;
 let libraryRevision=0,libraryReadGeneration=0,authFormGeneration=0,passwordChangePending=null,forgotRequest=null,creditRevision=0;
 const libraryPendingMutations=new Set();
-let libraryMutationQueue=Promise.resolve();
+let libraryMutationQueue=Promise.resolve(),libraryRoleRefresh=null;
 function beginLibraryMutation(){libraryRevision++;const marker={};libraryPendingMutations.add(marker);return marker;}
-function endLibraryMutation(marker){if(libraryPendingMutations.delete(marker))libraryRevision++;}
+function endLibraryMutation(marker){
+    if(libraryPendingMutations.delete(marker))libraryRevision++;
+    if(!libraryPendingMutations.size&&libraryRoleRefresh){const snap=libraryRoleRefresh;libraryRoleRefresh=null;if(accountSnapshotCurrent(snap)&&currentProfile?.role==='Преподаватель')void syncLibraryFromCloud().catch(()=>{});}
+}
 function queueLibraryMutation(snap,operation){
     const marker=beginLibraryMutation();
     const task=libraryMutationQueue.then(()=>accountSnapshotCurrent(snap)?operation():{cancelled:true});
@@ -124,6 +127,12 @@ function applyAccountProfile(profile){
     const lostOwner=!!prev?.is_super_admin&&!profile?.is_super_admin;
     const lostTeacher=prev?.role==='Преподаватель'&&profile?.role!=='Преподаватель';
     if(lostAdmin||lostOwner||lostTeacher){clearPrivilegedAccess({admin:lostAdmin||lostOwner,owner:lostOwner,teacher:lostTeacher});if(lostTeacher&&typeof invalidateAssignmentFileSession==='function')invalidateAssignmentFileSession();}
+    if(lostTeacher&&typeof state!=='undefined'){
+        state.library=state.library.filter(item=>!item.teacherDerived);libraryRevision++;renderLibrary();
+    }
+    if(typeof state!=='undefined'&&profile?.role==='Преподаватель'&&prev?.role!=='Преподаватель'){
+        const snap=accountSnapshot();setTimeout(()=>{if(!accountSnapshotCurrent(snap)||currentProfile?.role!=='Преподаватель')return;if(libraryPendingMutations.size)libraryRoleRefresh=snap;else void syncLibraryFromCloud().catch(()=>{});},0);
+    }
     updateCreditsUI();updateAuthHeaderUI();
 }
 let cabinetGeneration = 0;
@@ -151,12 +160,13 @@ function openPasswordRecoveryModal() {
     setTimeout(() => newPassEl?.focus(), 80);
 }
 
+let initialAuthSettled=false;
 async function initAuth() {
     if (!sb) {
         state.library = [];
         renderLibrary();
         updateCreditsUI();
-        resolveRoomAuthReady();
+        initialAuthSettled=true;resolveRoomAuthReady();
         return;
     }
 
@@ -178,6 +188,8 @@ async function initAuth() {
         const nextUserId=session?.user?.id||null;
         const identityChanged=prevUserId!==nextUserId || accountIdentity!==nextIdentity;
         if(identityChanged){
+            const initialShare=(!initialAuthSettled && !prevUserId && event==='INITIAL_SESSION' && typeof captureStartupShare==='function')?captureStartupShare():null;
+            if(typeof startupShare!=='undefined')startupShare=null;
             const entry=authEntryRequest;
             const expectedEntry=entry&&!entry.accepted&&entry.generation===authFormGeneration&&event==='SIGNED_IN'&&nextIdentity&&session.user?.email?.toLowerCase()===entry.email;
             accountSessionGeneration++;profileLoadGeneration++;clearWorkspaceData();
@@ -191,6 +203,7 @@ async function initAuth() {
             currentUser=session?.user||null;accountIdentity=nextIdentity;
             closeCabinetModal();
             memoryAnalysisCache.clear();state.library=[];state.currentDocId=null;renderLibrary();updateCreditsUI();
+            if(initialShare&&!incomingRecovery&&!accountSwitchPending)applySharedDocument(initialShare);
             if(incomingRecovery&&!accountSwitchPending){recoveryIntent=accountSnapshot();isPasswordRecoveryFlow=true;openPasswordRecoveryModal();}
         } else {
             currentUser=session?.user||null;accountIdentity=nextIdentity;
@@ -224,6 +237,7 @@ async function initAuth() {
     try {const result=await sb.auth.getSession();session=result.data?.session||null;sessionError=result.error;}
     catch(error){sessionError=error;}
     const initIdentity=accountSessionKey(session);
+    const initialShare=!initialAuthSettled&&!currentUser&&typeof captureStartupShare==='function'?captureStartupShare():null;initialAuthSettled=true;
     if(initGeneration!==accountSessionGeneration&&accountIdentity!==initIdentity){resolveRoomAuthReady();return;}
     if((currentUser?.id||null)!==(session?.user?.id||null)||accountIdentity!==initIdentity){
         const pending=typeof pendingRecoverySession!=='undefined'&&pendingRecoverySession===initIdentity?pendingRecoverySession:null;
@@ -234,6 +248,7 @@ async function initAuth() {
         currentProfile=null;
     }
     currentUser=session?.user||null;accountIdentity=initIdentity;
+    if(initialShare&&currentUser&&!accountSwitchPending&&!_IS_RECOVERY_URL&&!(typeof pendingRecoverySession!=='undefined'&&pendingRecoverySession))applySharedDocument(initialShare);
     if(currentUser&&accountIdentity&&!accountSwitchPending&&typeof pendingRecoverySession!=='undefined'&&pendingRecoverySession===accountIdentity&&!recoveryIntent){
         recoveryIntent=accountSnapshot();isPasswordRecoveryFlow=true;openPasswordRecoveryModal();
     }
@@ -608,24 +623,26 @@ async function syncLibraryFromCloud() {
         state.library = [];
     } else {
         // Всегда полностью заменяем список (даже если 0 файлов), чтобы не показывать чужие/локальные документы
-        state.library = (data || []).map(d => ({
+        state.library = (data || []).filter(d=>!d.teacher_derived||currentProfile?.role==='Преподаватель').map(d => ({
             id: d.id, name: d.name, ext: d.ext, size: d.size,
-            time: d.time, lastScore: d.last_score, content: d.content
+            time: d.time, lastScore: d.last_score, content: d.content, teacherDerived:d.teacher_derived===true
         }));
     }
     renderLibrary();
 }
 
-persistLibrary = function(snap=accountSnapshot()) {
+persistLibrary = function(snap=accountSnapshot(),items=state.library) {
     // Строго облачное сохранение в аккаунт текущего пользователя (без localStorage)
     if (!sb || !accountSnapshotCurrent(snap) || !state.library.length) return;
-    const rows = state.library.slice(0, 25).map(item => ({
+    const rows = items.filter(item=>!item.teacherDerived||currentProfile?.role==='Преподаватель').slice(0, 25).map(item => ({
         id: item.id, user_id: snap.uid, name: item.name, ext: item.ext,
         size: item.size || '', time: item.time || '',
         last_score: typeof item.lastScore === 'number' ? item.lastScore : null,
-        content: item.content
+        content: item.content, teacher_derived:item.teacherDerived===true
     }));
-    return queueLibraryMutation(snap,()=>sb.from('user_documents').upsert(rows,{onConflict:'id,user_id'})).then(({error})=>{if(error&&accountSnapshotCurrent(snap))showToast('Не удалось сохранить изменения медиатеки','warning');}).catch(()=>{if(accountSnapshotCurrent(snap))showToast('Не удалось сохранить изменения медиатеки','warning');});
+    if(!rows.length)return;
+    const privilege=privilegedAccessGeneration;
+    return queueLibraryMutation(snap,()=>{const allowed=rows.filter(row=>!row.teacher_derived||(currentProfile?.role==='Преподаватель'&&privilege===privilegedAccessGeneration));return allowed.length?sb.from('user_documents').upsert(allowed,{onConflict:'id,user_id'}):{cancelled:true};}).then(({error})=>{if(error&&accountSnapshotCurrent(snap))showToast('Не удалось сохранить изменения медиатеки','warning');}).catch(()=>{if(accountSnapshotCurrent(snap))showToast('Не удалось сохранить изменения медиатеки','warning');});
 };
 
 deleteLibraryItem = function(e, id) {

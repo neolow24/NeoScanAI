@@ -109,16 +109,27 @@ async function reliableCopy(text,valid=(()=>{const snap=workspaceSnapshot();retu
     if(!valid())return false;
     try { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.top = '-9999px'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch (e) { return false; }
 }
+let startupShare=null;
+function captureStartupShare(){
+    const pending=startupShare;startupShare=null;
+    if(!pending||!documentSnapshotCurrent(pending.snap)||pending.hash!==window.location.hash)return null;
+    return pending.payload;
+}
+function applySharedDocument(payload){
+    newWorkspaceDocument();state.currentDocId='shared_'+Date.now();state.currentDocName=payload.n;
+    document.getElementById('source-input').value=payload.c;
+    document.getElementById('current-doc-name').textContent=payload.n;
+    handleEditorInput();runAnalysis('local');
+}
 function tryRestoreFromShareHash() {
     if (!window.location.hash || !window.location.hash.startsWith('#share=')) return false;
     try {
         const decoded = JSON.parse(base64ToUtf8(window.location.hash.slice('#share='.length)));
-        if (decoded && decoded.c) {
-            newWorkspaceDocument();state.currentDocId = 'shared_' + Date.now();
-            state.currentDocName = decoded.n || 'Общий_документ.txt';
-            document.getElementById('source-input').value = decoded.c;
-            document.getElementById('current-doc-name').textContent = state.currentDocName;
-            handleEditorInput(); runAnalysis(); return true;
+        if (typeof decoded?.c==='string' && decoded.c.trim() && decoded.c.length<=2600) {
+            const payload={c:decoded.c,n:typeof decoded.n==='string'?decoded.n.slice(0,255):'Общий_документ.txt'};
+            applySharedDocument(payload);
+            if(typeof initialAuthSettled!=='undefined'&&!initialAuthSettled&&!currentUser)startupShare={payload,snap:documentSnapshot(),hash:window.location.hash};
+            return true;
         }
     } catch (e) {}
     return false;
@@ -144,7 +155,7 @@ function importLibraryJson(e) {
         try {
             const data = JSON.parse(ev.target.result);
             if (Array.isArray(data)) {
-                state.library = data.slice(0, 25);
+                state.library = data.filter(item=>item&&typeof item==='object'&&(!item.teacherDerived||currentProfile?.role==='Преподаватель')).slice(0,25).map(item=>({...item,teacherDerived:!!item.teacherDerived}));
                 persistLibrary(snap);
                 renderLibrary();
                 closeShareModal();

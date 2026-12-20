@@ -1,4 +1,4 @@
-let ownerPromoGeneration=0;
+let ownerPromoGeneration=0,ownerPromoOperation=null;
 function invalidateOwnerPromos(){ownerPromoGeneration++;const list=document.getElementById('owner-promo-list');if(list)list.textContent='';const form=document.getElementById('owner-promo-form');if(form?.reset)resetCreditPromoEditor();}
 function ownerPromoCurrent(s){return privilegedSnapshotCurrent(s)&&!!currentProfile?.is_super_admin;}
 async function loadCreditPromos() {
@@ -35,6 +35,8 @@ async function loadCreditPromos() {
 
 function resetCreditPromoEditor() {
     const form = document.getElementById('owner-promo-form');
+    ownerPromoOperation=null;
+    const button=form.querySelector?.('button[type="submit"]');if(button)button.disabled=false;
     form.reset();
     delete form.dataset.promoId;
     document.getElementById('owner-promo-result').textContent = '';
@@ -53,7 +55,8 @@ async function saveCreditPromo(event) {
     const form=event.target;
     const button = form.querySelector('button[type="submit"]');
     if (button.disabled) return;
-    const snapshot=privilegedSnapshot();
+    const snapshot=privilegedSnapshot(),op={};ownerPromoOperation=op;
+    const valid=()=>ownerPromoOperation===op&&ownerPromoCurrent(snapshot);
     const code=form.elements.code.value.trim().toUpperCase();
     button.disabled = true;
     try {
@@ -65,7 +68,7 @@ async function saveCreditPromo(event) {
             p_max_uses: Number(form.elements.limit.value),
             p_active: form.elements.active.checked
         });
-        if(!ownerPromoCurrent(snapshot)||document.getElementById('cabinet-modal').classList.contains('hidden'))return;
+        if(!valid()||document.getElementById('cabinet-modal').classList.contains('hidden'))return;
         const result = document.getElementById('owner-promo-result');
         if (error) {
             result.textContent = error.message;
@@ -74,8 +77,8 @@ async function saveCreditPromo(event) {
         resetCreditPromoEditor();
         result.textContent = code ? `Сохранено. Скопируйте код: ${code}` : 'Изменения сохранены';
         await loadCreditPromos();
-    } finally {
-        button.disabled = false;
+    } catch(error){if(valid())showToast('Не удалось сохранить промокод','warning');} finally {
+        if(ownerPromoOperation===op){ownerPromoOperation=null;button.disabled=false;}
     }
 }
 

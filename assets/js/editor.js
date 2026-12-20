@@ -70,7 +70,7 @@ async function clearAccountLibrary() {
     if (!state.library.length) return;
     if (!confirm('Очистить все сохраненные файлы из Медиатеки вашего аккаунта?')) return;
 
-    const snap=accountSnapshot();state.library=[];state.currentDocId=null;renderLibrary();
+    const snap=accountSnapshot();invalidateDocumentArtifacts();state.library=[];state.currentDocId=null;renderLibrary();
     let error;try{({error}=await queueLibraryMutation(snap,()=>sb.from('user_documents').delete().eq('user_id',snap.uid)));}catch(err){error=err;}
     if(!accountSnapshotCurrent(snap))return;
 
@@ -168,7 +168,8 @@ function renderLibrary() {
 function selectLibraryItem(id) {
     const item = state.library.find(x => x.id === id);
     if (!item) return;
-    newWorkspaceDocument();state.currentDocId = item.id;
+    if (item.teacherDerived && currentProfile?.role !== 'Преподаватель') return;
+    newWorkspaceDocument();state.teacherDerived=item.teacherDerived===true;state.currentDocId = item.id;
     state.currentDocName = item.name;
     document.getElementById('source-input').value = item.content;
     document.getElementById('current-doc-name').textContent = item.name;
@@ -198,14 +199,15 @@ function saveCurrentToLibrary() {
     const ext = info.isCode ? info.ext : 'txt';
     const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
     const newItem = {
-        id: 'doc_' + Date.now(),
+        id: 'doc_' + Date.now() + '_' + Math.random().toString(36).slice(2),
+        teacherDerived:state.teacherDerived===true,
         name: state.currentDocName || `Документ_${state.library.length + 1}.${ext}`,
         ext, size: formatBytes(new Blob([text]).size), time: now, lastScore: null, content: text
     };
     state.library.unshift(newItem);
     state.library = state.library.slice(0, 25);
     state.currentDocId = newItem.id;
-    persistLibrary();
+    persistLibrary(accountSnapshot(),[newItem]);
     renderLibrary();
     showToast(`Сохранено в Медиатеку аккаунта: «${newItem.name}»`, 'success');
 }
@@ -290,8 +292,13 @@ function handleFilesSelected(e) {
 
 async function processFiles(fileList) {
     const snap=workspaceSnapshot();if(!workspaceSnapshotCurrent(snap))return;
+    invalidateDocumentArtifacts();
+    let intent=documentSnapshot(), imported=false;
+    const valid=()=>documentSnapshotCurrent(intent);
+    const batch=snap.uid?beginLibraryMutation():null;
+    try {
     for (const file of Array.from(fileList)) {
-        if(!workspaceSnapshotCurrent(snap))return;
+        if(!valid())return;
         const ext = (file.name.split('.').pop() || 'txt').toLowerCase();
         if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
             switchInputTab('ocr');
@@ -310,16 +317,17 @@ async function processFiles(fileList) {
                 text = await file.text();
             }
         } catch (err) {
-            if(!workspaceSnapshotCurrent(snap))return;
+            if(!valid())return;
             showToast(`Ошибка чтения ${file.name}: ${err.message}`, 'warning');
             continue;
         }
-        if(!workspaceSnapshotCurrent(snap))return;
+        if(!valid())return;
         const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
         const newItem = {
             id: 'file_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
             name: file.name, ext, size: formatBytes(file.size), time: now, lastScore: null, content: text
         };
+        if(!valid())return;
         if (sb && currentUser) {
             state.library.unshift(newItem);
             state.library = state.library.slice(0, 25);
@@ -330,14 +338,17 @@ async function processFiles(fileList) {
         newWorkspaceDocument();state.currentDocName = newItem.name;
         document.getElementById('source-input').value = text;
         document.getElementById('current-doc-name').textContent = newItem.name;
+        imported=true;intent=documentSnapshot();
+        if (sb && snap.uid) void persistLibrary(snap,[newItem]);
+        handleEditorInput();renderLibrary();
     }
-    if(!workspaceSnapshotCurrent(snap))return;
-    if (sb && snap.uid) persistLibrary(snap);
+    if(!valid()||!imported)return;
     renderLibrary();
     switchInputTab('editor');
     handleEditorInput();
     runAnalysis();
-    showToast(`Файл «${state.currentDocName}» загружен и проанализирован`, 'success');
+    showToast(`Файл «${state.currentDocName}» загружен`, 'success');
+    } finally {if(batch)endLibraryMutation(batch);}
 }
 
 async function extractPdfText(file) {

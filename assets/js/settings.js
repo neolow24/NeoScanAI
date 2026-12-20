@@ -51,6 +51,7 @@ async function testCustomApiConnection() {
 
 function saveSettings() {
     if(accountSwitchPending)return;
+    const previousConfig={...state.config};
     state.config.mode = document.querySelector('input[name="ai-mode"]:checked')?.value || 'local';
     state.config.provider = document.getElementById('cfg-provider').value;
     state.config.model = document.getElementById('cfg-model').value.trim();
@@ -65,6 +66,7 @@ function saveSettings() {
         localStorage.setItem('neoscan_endpoint', state.config.endpoint);
         localStorage.setItem('neoscan_mask_pii', String(state.config.maskPii));
     } catch (e) {}
+    if(typeof ocrGeneration!=='undefined'&&Object.keys(previousConfig).some(k=>previousConfig[k]!==state.config[k]))ocrGeneration++;
     memoryAnalysisCache.clear();
     updateHeaderEngineBadge();
     closeSettingsModal();
