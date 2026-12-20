@@ -17,3 +17,4 @@ for script in tests/integration/*-rpc-adapter.cjs; do node "$script" "$root"; do
 python tests/integration/review-34e-pg-tests.py
 node tests/integration/review-extra-34e-pg.cjs "$root"
 node tests/integration/review-extra-34e-new.cjs "$root"
+bash tests/integration/run-independent.sh

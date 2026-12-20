@@ -14,6 +14,7 @@ admin.execute("insert into user_documents(id,user_id,name,ext,content) values('l
 admin.execute((ROOT/'supabase/migrations/20261220195454_document_integrity_protocol.sql').read_text())
 admin.execute((ROOT/'supabase/migrations/20261220200925_document_library_generation.sql').read_text())
 admin.execute(pathlib.Path(os.environ['GR_MIGRATION_PATH']).read_text() if 'GR_MIGRATION_PATH' in os.environ else next((ROOT/'supabase/migrations').glob('*_document_cancel_incarnation.sql')).read_text())
+admin.execute(pathlib.Path(os.environ['XR_MIGRATION_PATH']).read_text() if 'XR_MIGRATION_PATH' in os.environ else next((ROOT/'supabase/migrations').glob('*_historical_incarnation_guard.sql')).read_text())
 print('PostgreSQL',admin.execute('select version()').fetchone()[0],flush=True)
 try:
  admin.execute((ROOT/'tests/sql/library-integrity-rollback.sql').read_text())
