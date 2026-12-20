@@ -34,6 +34,7 @@ async function libraryMutate(snap,ops){
         if(!Number.isSafeInteger(result.generation)||result.generation<1)throw Error('Некорректное поколение медиатеки');
         if(result.status==='fenced'&&(!Number.isSafeInteger(result.cutoff)||result.cutoff<1||result.cutoff>=result.generation))throw Error('Некорректная граница очистки');
         if(result.operation_id!==op.operation_id||![expected,'conflict'].includes(result.status))throw Error('Некорректное подтверждение медиатеки');
+        if(result.cancellation_confirmed!==undefined&&typeof result.cancellation_confirmed!=='boolean')throw Error('Некорректное подтверждение отмены');
         if(result.status==='ok'&&(!result.row||result.row.user_id!==snap.uid||result.row.id!==op.id||result.row.incarnation!==op.incarnation||!libraryVersion(cloudLibraryItem(result.row))))throw Error('Некорректная версия медиатеки');
         return result;
     });
@@ -86,6 +87,8 @@ function forkLibraryDraft(id,draft){
 function reconcileLibraryDraft(item,previous){
     const draft=libraryDrafts.get(item.id);
     if(!draft)return item;
+    // A replacement is not proof of cancellation of an unconfirmed create.
+    if(!draft.base&&pendingLibraryDelete(draft.item))return item;
     // A read may confirm the exact operation only when its incarnation and revision match.
     const pending=draft.pendingOp;
     const target=pending?.kind==='create'?1:pending?.expected_revision+1;
@@ -112,7 +115,10 @@ function reconcileLibraryDeleteJournals(items){
     // A confirmed replacement proves the old incarnation cannot be current.
     // Absence in the 25-row read does not prove deletion; leave that receipt retryable.
     for(const item of items)for(const [inc,pending] of libraryDeleteOps){
-        if(pending.op.id===item.id&&inc!==item.incarnation)libraryDeleteOps.delete(inc);
+        if(pending.op.id===item.id&&inc!==item.incarnation){
+            const draft=libraryDrafts.get(item.id);
+            if(!draft||draft.base||draft.item.incarnation!==inc)libraryDeleteOps.delete(inc);
+        }
     }
 }
 function commitLibraryRecords(items){
@@ -758,7 +764,7 @@ async function syncLibraryFromCloud() {
         rememberProtectedItems(state.library);
     }
     renderLibrary();
-    if(libraryGeneration===null&&accountSnapshotCurrent(snap)){
+    if(!error&&accountSnapshotCurrent(snap)){
         try{await libraryMutate(snap,[{kind:'generation',operation_id:libraryUUID()}]);}catch(e){/* Writes remain fail closed until a generation is available. */}
     }
 }
@@ -871,7 +877,7 @@ deleteLibraryItem = function(e,id){
         if(protectedItem&&(currentProfile?.role!=='Преподаватель'||privilege!==privilegedAccessGeneration)){libraryDeletionIntents.delete(token);return {cancelled:true};}
         const latest=libraryRecord(id);
         if(libraryRecordToken(latest)!==token)return {cancelled:true};
-        const draft=libraryDrafts.get(id),base=draft?.base||state.library.find(x=>x.id===id);
+        const draft=libraryDrafts.get(id),base=draft?.base||state.library.find(x=>x.id===id&&x.incarnation===item.incarnation);
         const pending=pendingLibraryDelete(item);
         const op=pending?.token===token?pending.op:libraryOperation('delete',item,{
             expected_revision:base?.serverRevision||1,include_teacher:protectedItem,
@@ -882,8 +888,14 @@ deleteLibraryItem = function(e,id){
             const [result]=await libraryMutate(snap,[op]);
             if(!accountSnapshotCurrent(snap))return;
             libraryDeleteOps.delete(item.incarnation);
+            if(draft&&!draft.base&&result.status==='conflict'&&result.cancellation_confirmed!==true){
+                libraryDeletionIntents.delete(token);
+                draft.status='failed';
+                showToast('Отмена черновика не подтверждена. Повторите удаление.','warning');
+                renderLibrary();return {error:Error('Отмена не подтверждена')};
+            }
             if(libraryRecordToken(libraryRecord(id))===token){
-                libraryDrafts.delete(id);state.library=state.library.filter(x=>x.id!==id);
+                libraryDrafts.delete(id);state.library=state.library.filter(x=>x.id!==id||x.incarnation!==item.incarnation);
                 if(state.currentDocId===id){state.currentDocId=null;invalidateDocumentArtifacts();}
             }
             if(result.status==='conflict'){
