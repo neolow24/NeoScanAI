@@ -68,31 +68,36 @@ async function clearAccountLibrary() {
         return;
     }
     const teacherAtConfirm=currentProfile?.role==='Преподаватель';
-    const question=teacherAtConfirm?'Удалить все доступные сохранённые файлы из Медиатеки?':'Удалить доступные файлы? Защищённые копии работ учеников останутся в аккаунте.';
+    const question=libraryClearOp?'Повторить предыдущую очистку? Документы, сохранённые после её начала, останутся.':teacherAtConfirm?'Удалить все доступные сохранённые файлы из Медиатеки?':'Удалить доступные файлы? Защищённые копии работ учеников останутся в аккаунте.';
     if (!confirm(question)) return;
 
-    const snap=accountSnapshot(),privilege=privilegedAccessGeneration,clearedDrafts=new Map(libraryDrafts);
-    beginLibraryIntent();invalidateDocumentArtifacts();
+    const snap=accountSnapshot(),privilege=privilegedAccessGeneration;
+    // Freeze intent at confirmation, not when a retry reaches the queue.
+    const attempt=libraryClearOp||{
+        fence:{kind:'fence',operation_id:libraryUUID(),include_teacher:teacherAtConfirm},
+        op:{kind:'clear',operation_id:libraryUUID(),include_teacher:teacherAtConfirm},
+        records:new Map(state.library.map(x=>[x.id,libraryRecordToken(x)])),drafts:new Map(libraryDrafts)
+    };
+    attempt.op.fence_id=attempt.fence.operation_id;
+    libraryClearOp=attempt;
+    beginLibraryIntent();invalidateDocumentArtifacts();renderLibrary();
+    const keep=item=>!attempt.op.include_teacher&&(item.teacherDerived||protectedLibraryIds.has(item.id));
     return queueLibraryMutation(snap,async()=>{
+        if(libraryClearOp!==attempt)return {cancelled:true};
         const teacher=teacherAtConfirm&&privilege===privilegedAccessGeneration&&currentProfile?.role==='Преподаватель';
         try{
-            // Clear retries replay the same operation rather than deleting documents created since a lost response.
-            const recordsAtDispatch=new Map(state.library.map(x=>[x.id,libraryRecordToken(x)]));
-            const attempt=libraryClearOp||{op:{kind:'clear',operation_id:libraryUUID(),include_teacher:teacher},records:recordsAtDispatch,drafts:clearedDrafts};
-            if(attempt.op.include_teacher&&!teacher){libraryClearOp=null;return {cancelled:true};}
-            libraryClearOp=attempt;
+            if(attempt.op.include_teacher&&!teacher){libraryClearOp=null;libraryRoleRefresh=snap;return {cancelled:true};}
+            await ensureLibraryFence(snap,attempt);
             const [result]=await libraryMutate(snap,[attempt.op]);
             if(result.status!=='cleared')throw Error('Очистка не подтверждена');
             if(!accountSnapshotCurrent(snap))return;
             libraryClearOp=null;
-            const keep=item=>!attempt.op.include_teacher&&(item.teacherDerived||protectedLibraryIds.has(item.id));
-            const records=result.replayed?attempt.records:recordsAtDispatch;
-            state.library=visibleLibraryItems(state.library.filter(item=>keep(item)||records.get(item.id)!==libraryRecordToken(item)));
-            for(const [id,draft] of (result.replayed?attempt.drafts:clearedDrafts))if(libraryDrafts.get(id)===draft&&!keep(draft.item))libraryDrafts.delete(id);
+            state.library=visibleLibraryItems(state.library.filter(item=>keep(item)||(Number.isSafeInteger(item.libraryGeneration)?item.libraryGeneration>attempt.cutoff:attempt.records.get(item.id)!==libraryRecordToken(item))));
+            for(const [id,draft] of attempt.drafts)if(libraryDrafts.get(id)===draft&&!keep(draft.item))libraryDrafts.delete(id);
             if(!state.library.some(x=>x.id===state.currentDocId)&&!libraryDrafts.has(state.currentDocId))state.currentDocId=null;
             libraryRevision++;renderLibrary();
             showToast(teacher?'Доступные документы удалены':'Доступные документы удалены. Защищённые копии сохраняются.','info');
-        }catch(error){if(accountSnapshotCurrent(snap))showToast(`Ошибка очистки Медиатеки: ${error.message}`,'warning');return {error};}
+        }catch(error){if(accountSnapshotCurrent(snap))showToast('Очистка не подтверждена. Повторите её: новые документы будут сохранены.','warning');return {error};}
     });
 }
 
@@ -111,7 +116,11 @@ function renderLibrary() {
     const displayed=[...drafts,...state.library.filter(x=>!drafts.some(d=>d.id===x.id))];
     if (badge) badge.textContent = isAuthed ? state.library.length : 0;
     if (subtitle) subtitle.textContent = isAuthed ? 'Личные файлы аккаунта — в 1 клик' : 'Личная медиатека доступна после входа';
-    if (clearBtn) clearBtn.classList.toggle('hidden', !isAuthed || displayed.length === 0);
+    if (clearBtn) {
+        const pendingClear=typeof libraryClearOp!=='undefined'&&!!libraryClearOp;
+        clearBtn.textContent=pendingClear?'Повторить очистку':'Очистить';
+        clearBtn.classList.toggle('hidden', !isAuthed || (!pendingClear && displayed.length === 0));
+    }
 
     if (!isAuthed) {
         list.innerHTML = `
@@ -171,7 +180,7 @@ function renderLibrary() {
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                     ${scoreBadge}
-                    ${typeof libraryDeleteOps!=='undefined'&&libraryDeleteOps.has(item.id)?'<span class="text-xs text-amber-500">Удаление не подтверждено</span>':item.draftStatus==='pending'?'<span class="text-xs text-slate-400">Сохранение…</span>':item.draftStatus==='failed'?'<span class="text-xs text-rose-500">Не подтверждён</span><button data-on-click="retry-library-save" data-doc-id="'+escapeHtml(item.id)+'" class="text-xs text-indigo-500">Повторить</button>':''}
+                    ${typeof libraryDeleteOps!=='undefined'&&pendingLibraryDelete(item)?'<span class="text-xs text-amber-500">Удаление не подтверждено</span>':item.draftStatus==='pending'?'<span class="text-xs text-slate-400">Сохранение…</span>':item.draftStatus==='failed'?'<span class="text-xs text-rose-500">Не подтверждён</span><button data-on-click="retry-library-save" data-doc-id="'+escapeHtml(item.id)+'" class="text-xs text-indigo-500">Повторить</button>':''}
                     <button data-on-click="delete-library-item" data-doc-id="${escapeHtml(item.id)}" class="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition" title="Удалить из медиатеки / повторить удаление">
                         <i data-lucide="x" class="w-3.5 h-3.5"></i>
                     </button>

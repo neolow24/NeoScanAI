@@ -195,26 +195,33 @@ function importLibraryJson(e) {
                 if(!valid())return;
                 const allowed=item=>!protectedLibraryIds.has(item.id)&&(!item.teacherDerived||(currentProfile?.role==='Преподаватель'&&privilege===privilegedAccessGeneration));
                 const candidates=items.filter(item=>allowed(item)&&!libraryRecord(item.id));
-                let written=[];
+                let written=[],reconciled=[],conflicted=0;
                 if(candidates.length){
                     // Exclude IDs outside the 25-row window without replacing existing documents.
-                    const existing=await sb.from('user_documents').select('id').eq('user_id',snap.uid).in('id',candidates.map(x=>x.id));
+                    const existing=await sb.from('user_documents').select('*').eq('user_id',snap.uid).in('id',candidates.map(x=>x.id));
                     if(!valid())return;
                     if(existing.error)throw existing.error;
                     const ids=new Set((existing.data||[]).map(row=>row.id));
+                    reconciled=(existing.data||[]).filter(row=>row.user_id===snap.uid&&candidates.some(item=>item.id===row.id)&&libraryVersion(cloudLibraryItem(row))).map(cloudLibraryItem);
                     written=candidates.filter(item=>allowed(item)&&!ids.has(item.id));
                     if(written.length){
-                        const ops=written.map(item=>libraryOperation('create',{...item,incarnation:libraryUUID()},{payload:libraryPayload(item),source:'import'}));
+                        const generation=await libraryCreateGeneration(snap);
+                        if(!valid())return;
+                        written=written.filter(allowed);
+                        const ops=written.map(item=>libraryOperation('create',{...item,incarnation:libraryUUID()},{payload:libraryPayload(item),source:'import',generation}));
+                        if(!ops.length)return;
                         const results=await libraryMutate(snap,ops);
+                        conflicted=results.filter(x=>x.status==='conflict').length;
                         written=results.filter(x=>x.status==='ok').map(x=>cloudLibraryItem(x.row));
                         if(accountSnapshotCurrent(snap))rememberProtectedItems(written);
                     }
                 }
                 if(!accountSnapshotCurrent(snap))return;
                 const accepted=written.filter(item=>!item.teacherDerived||(currentProfile?.role==='Преподаватель'&&teacherEpoch===teacherLibraryGeneration));
-                commitLibraryRecords(accepted);
+                const recovered=reconciled.filter(item=>!item.teacherDerived||(currentProfile?.role==='Преподаватель'&&teacherEpoch===teacherLibraryGeneration));
+                commitLibraryRecords([...accepted,...recovered]);
                 if(valid()&&sharePayload===modalPayload)closeShareModal();
-                showToast(`Импортировано: ${accepted.length}. Пропущено: ${items.length-accepted.length}. Существующие файлы сохранены.`, 'success');
+                showToast(`Импортировано: ${accepted.length}. Уже на сервере: ${recovered.length}. Пропущено: ${items.length-accepted.length-recovered.length-conflicted}. Не подтверждено: ${conflicted}. Существующие файлы сохранены.`, conflicted?'warning':'success');
             });
         } catch(err){if(accountSnapshotCurrent(snap))showToast('Не удалось импортировать Медиатеку: '+(err?.message||'Ошибка сохранения'),'warning');}
     };

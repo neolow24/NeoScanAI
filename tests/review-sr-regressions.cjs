@@ -176,3 +176,30 @@ test('production sources have no direct document-table mutation',()=>{
  assert.doesNotMatch(src,/from\(['"]user_documents['"]\)\s*\.(?:upsert|insert|update|delete)\(/);
  assert.match(src,/rpc\('library_mutate_v1'/);
 });
+// PR regressions: generation cutoff, stale delete journals, and import recovery.
+test('failed clear retries its original fence and preserves a newer save',async()=>{
+ const h=await setup(),db=database(h),old=await saved(h,db);let fail=true;
+ h.queryOverride(q=>q.op==='delete'&&fail?{error:{message:'not delivered'}}:db.query(q));
+ await h.run('clearAccountLibrary()');const first=h.libraryFixture.requests.at(-1);
+ const newer=await saved(h,db,'New document after failed clear');assert.ok(db.get(newer));
+ fail=false;await h.run('clearAccountLibrary()');
+ assert.deepEqual(h.libraryFixture.requests.at(-1),first);assert.equal(db.get(old),undefined);assert.ok(db.get(newer));
+ assert.equal(h.run('state.library[0].id'),newer);
+});
+test('delete journal belongs to the old incarnation, not a reused document ID',async()=>{
+ const h=await setup(),db=database(h),id=await saved(h,db);
+ h.queryOverride(q=>{const r=db.query(q);return q.op==='delete'?{error:{message:'lost delete'}}:r});
+ await h.run('deleteLibraryItem({stopPropagation(){}},state.currentDocId)');await h.run('syncLibraryFromCloud()');
+ h.queryOverride(db.query);await jsonImport(h,[{id,name:'new.txt',ext:'txt',content:'replacement'}])();
+ h.run("state.currentDocId=state.library[0].id;state.currentDocName=state.library[0].name");
+ h.get('source-input').value='replacement latest';h.run('handleEditorInput(true)');h.upsertOverride(()=>({error:{message:'lost write'}}));await localAnalyze(h);
+ h.upsertOverride(db.write);await h.run('retryLibrarySave({stopPropagation(){}},state.currentDocId)');
+ assert.equal(db.get(id).content,'replacement latest');
+});
+test('repeated JSON import reconciles server record after ambiguous committed import',async()=>{
+ const h=await setup(),db=database(h);
+ h.upsertOverride(rs=>{db.write(rs);return {error:{message:'lost response'}}});await jsonImport(h,[item('imported')])();
+ assert.equal(h.run('state.library.length'),0);assert.ok(db.get('imported'));
+ h.upsertOverride(db.write);await jsonImport(h,[{...item('imported'),content:'different'}])();
+ assert.equal(h.run('state.library[0].content'),'synthetic imported');assert.equal(db.get('imported').content,'synthetic imported');
+});

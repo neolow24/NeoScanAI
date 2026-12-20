@@ -12,10 +12,10 @@ SET LOCAL ROLE authenticated;
 DO $qa$
 DECLARE a uuid:=current_setting('qa.a')::uuid; b uuid:=current_setting('qa.b')::uuid;
 i uuid:=gen_random_uuid(); j uuid:=gen_random_uuid(); tomb uuid:=gen_random_uuid();
-c jsonb; u jsonb; d jsonb; r jsonb; first_r jsonb; clr jsonb;
+c jsonb; u jsonb; d jsonb; r jsonb; first_r jsonb; clr jsonb; fence jsonb;
 BEGIN
 perform set_config('request.jwt.claim.sub',a::text,true);
-c:=jsonb_build_object('kind','create','operation_id',gen_random_uuid(),'id','qa','incarnation',i,'payload',jsonb_build_object('name','qa.txt','ext','txt','content','original','teacher_derived',false));
+c:=jsonb_build_object('kind','create','generation',1,'operation_id',gen_random_uuid(),'id','qa','incarnation',i,'payload',jsonb_build_object('name','qa.txt','ext','txt','content','original','teacher_derived',false));
 first_r:=public.library_mutate_v1(a,jsonb_build_array(c)); if first_r#>>'{0,status}' is distinct from 'ok' or first_r#>>'{0,row,revision}' is distinct from '1' then raise exception 'create'; end if;
 r:=public.library_mutate_v1(a,jsonb_build_array(c)); if r#>'{0,row}' is distinct from first_r#>'{0,row}' or r#>>'{0,replayed}' is distinct from 'true' then raise exception 'replay mismatch'; end if;
 begin perform public.library_mutate_v1(a,jsonb_build_array(c||jsonb_build_object('payload',jsonb_build_object('content','changed')))); raise exception 'different payload reused op'; exception when invalid_parameter_value then null; end;
@@ -35,10 +35,19 @@ r:=public.library_mutate_v1(a,jsonb_build_array(c||jsonb_build_object('operation
 perform set_config('request.jwt.claim.sub',b::text,true);
 if exists(select 1 from public.user_documents where user_id=a) then raise exception 'RLS cross-account read'; end if;
 r:=public.library_mutate_v1(b,jsonb_build_array(c||jsonb_build_object('operation_id',gen_random_uuid(),'incarnation',gen_random_uuid(),'id','protected','payload',jsonb_build_object('name','qa.txt','ext','txt','content','teacher','teacher_derived',true)))); if r#>>'{0,status}' is distinct from 'ok' then raise exception 'teacher create'; end if;
-clr:=jsonb_build_object('kind','clear','operation_id',gen_random_uuid(),'include_teacher',false);
+fence:=jsonb_build_object('kind','fence','operation_id',gen_random_uuid(),'include_teacher',false);
+r:=public.library_mutate_v1(b,jsonb_build_array(fence)); if r#>>'{0,status}' is distinct from 'fenced' then raise exception 'fence'; end if;
+clr:=jsonb_build_object('kind','clear','operation_id',gen_random_uuid(),'include_teacher',false,'fence_id',fence->>'operation_id');
 r:=public.library_mutate_v1(b,jsonb_build_array(clr)); if r#>>'{0,status}' is distinct from 'cleared' or not exists(select 1 from public.user_documents where user_id=b and id='protected') then raise exception 'personal clear removed protected'; end if;
-r:=public.library_mutate_v1(b,jsonb_build_array(c||jsonb_build_object('operation_id',gen_random_uuid(),'incarnation',gen_random_uuid(),'id','new'))); if r#>>'{0,status}' is distinct from 'ok' then raise exception 'new'; end if;
+r:=public.library_mutate_v1(b,jsonb_build_array(c||jsonb_build_object('operation_id',gen_random_uuid(),'incarnation',gen_random_uuid(),'id','new','generation',2))); if r#>>'{0,status}' is distinct from 'ok' then raise exception 'new'; end if;
 r:=public.library_mutate_v1(b,jsonb_build_array(clr)); if r#>>'{0,replayed}' is distinct from 'true' or not exists(select 1 from public.user_documents where user_id=b and id='new') then raise exception 'clear replay deleted newer row'; end if;
+r:=public.library_mutate_v1(b,jsonb_build_array(fence)); if r#>>'{0,cutoff}' is distinct from '1' or r#>>'{0,generation}' is distinct from '2' then raise exception 'fence replay changed cutoff'; end if;
+r:=public.library_mutate_v1(b,jsonb_build_array(c||jsonb_build_object('operation_id',gen_random_uuid(),'incarnation',gen_random_uuid(),'id','late-before-fence'))); if r#>>'{0,status}' is distinct from 'conflict' then raise exception 'old generation accepted'; end if;
+r:=public.library_mutate_v1(b,jsonb_build_array(clr||jsonb_build_object('operation_id',gen_random_uuid()))); if r#>>'{0,status}' is distinct from 'cleared' or not exists(select 1 from public.user_documents where user_id=b and id='new') then raise exception 'cutoff not stable'; end if;
+r:=public.library_mutate_v1(b,jsonb_build_array(clr||jsonb_build_object('operation_id',gen_random_uuid(),'include_teacher',true))); if r#>>'{0,status}' is distinct from 'conflict' then raise exception 'fence scope changed'; end if;
+r:=public.library_mutate_v1(b,jsonb_build_array(clr||jsonb_build_object('operation_id',gen_random_uuid(),'fence_id',gen_random_uuid()))); if r#>>'{0,status}' is distinct from 'conflict' then raise exception 'unconfirmed fence accepted'; end if;
+begin perform 1 from neoscan_library_private.generations; raise exception 'generation table read succeeded'; exception when insufficient_privilege then null; end;
+begin perform 1 from neoscan_library_private.tombstones; raise exception 'tombstone table read succeeded'; exception when insufficient_privilege then null; end;
 END $qa$;
 RESET ROLE;
 DO $grants$ BEGIN
