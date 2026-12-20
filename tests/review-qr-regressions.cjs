@@ -15,7 +15,9 @@ function harness(initial=session('A')){
   const q={table,op:'select',filters:{},select(){return q},delete(){q.op='delete';return q},eq(k,v){q.filters[k]=v;return q},is(){return q},in(){return q},order(){return q},limit(){return q},maybeSingle(){return q},insert(rows){inserts.push(rows);return Promise.resolve(upsertOverride?.(rows)??{error:null})},upsert(rows){writes.push(rows);return Promise.resolve(upsertOverride?.(rows)??{error:null})},then(res,rej){return Promise.resolve(queryOverride?.(q)??{data:table==='user_profiles'?{credits:10,role:'Студент'}:[]}).then(res,rej)}};return q;
  }};
  const ctx=vm.createContext({URL,URLSearchParams,atob,btoa,TextEncoder,TextDecoder,Blob,File,performance,console,AbortController,setInterval:()=>123,clearTimeout(){},clearInterval(){},localStorage:{getItem(){return null}},document:{getElementById:get,createElement:node,addEventListener(){},querySelectorAll(){return []}},window:{location:{hash:'',search:'',href:'https://example.invalid/',pathname:'/',protocol:'https:',origin:'https://example.invalid'},supabase:{createClient:()=>sb},addEventListener(){}},history:{replaceState(){}},setTimeout(){},lucide:{createIcons(){}},escapeHtml:s=>String(s??''),formatBytes:()=>'',confirm:()=>true,showToast:s=>toasts.push(s),FileReader:class{readAsText(){readers.push(this)}},fetch:async(url,opts)=>{requests.push({url:String(url),...opts});return fetchOverride?fetchOverride():{ok:true,text:async()=>JSON.stringify({aiProbability:1})}}});
- const run=code=>vm.runInContext(code,ctx);
+ const libraryFixture=require(require('node:path').join(process.argv[2]||require('node:path').join(__dirname,'..'),'tests/helpers/library-protocol.cjs')).installLibraryProtocol(sb,()=>current?.user?.id);
+ ctx.crypto=libraryFixture.webcrypto;ctx.mockLibraryFixtures=libraryFixture.seed;
+ const run=code=>vm.runInContext((code.includes('\n')?code:code.replace(/state\.library\s*=\s*(\[[^\]]*\])/g,'state.library=mockLibraryFixtures($1)')),ctx);
  for(const f of ['presets','editor','analysis-core','analysis','ocr','sharing','supabase-client','account','admin','promos','assignment-files','classroom'])run(read(f));
  ctx.downloads=downloads;
  run("renderLibrary=()=>{};renderResults=()=>{};switchInputTab=()=>{};compressImageToDataUrl=async()=> 'data:image/png;base64,AA';downloadExcelFallbackCsv=(rows)=>downloads.push(rows);");
@@ -23,7 +25,7 @@ function harness(initial=session('A')){
  const profile=(admin=false,owner=false,role='Студент',credits=10)=>{ctx.profile={is_admin:admin,is_super_admin:owner,role,credits};run('applyAccountProfile(profile)')};
  const fill=()=>{get('recovery-new-pass').value=get('recovery-confirm-pass').value='test-pass-123'};
  const submit=()=>run('handleRecoveryPasswordSubmit({preventDefault(){}})');
- return {ctx,run,get,emit,profile,fill,submit,requests,rpcCalls,toasts,writes,inserts,downloads,readers,init:()=>run('initAuth()'),sessionOverride:v=>sessionOverride=v,fetchOverride:v=>fetchOverride=v,rpcOverride:v=>rpcOverride=v,queryOverride:v=>queryOverride=v,upsertOverride:v=>upsertOverride=v,forgotOverride:v=>forgotOverride=v,loginOverride:v=>loginOverride=v,registerOverride:v=>registerOverride=v};
+ return {libraryFixture,ctx,run,get,emit,profile,fill,submit,requests,rpcCalls,toasts,writes,inserts,downloads,readers,init:()=>run('initAuth()'),sessionOverride:v=>sessionOverride=v,fetchOverride:v=>fetchOverride=v,rpcOverride:v=>rpcOverride=v,queryOverride:v=>queryOverride=v,upsertOverride:v=>upsertOverride=v,forgotOverride:v=>forgotOverride=v,loginOverride:v=>loginOverride=v,registerOverride:v=>registerOverride=v};
 }
 async function setup(){const h=harness();await h.init();return h}
 function timers(h){const pending=[];h.ctx.setTimeout=(fn,ms)=>{pending.push({fn,ms});return pending.length};return pending}

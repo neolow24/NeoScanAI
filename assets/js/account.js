@@ -15,6 +15,27 @@ const libraryDrafts=new Map();
 // Record identity is separate from its reusable imported ID and survives our own saves.
 // A fresh import or changed cloud snapshot gets a fresh identity.
 const libraryRecordTokens=new WeakMap();
+const libraryDeleteOps=new Map();
+const libraryDeletionIntents=new WeakSet();
+let libraryClearOp=null;
+function libraryUUID(){return globalThis.crypto.randomUUID();}
+function libraryPayload(item){return {name:item.name,ext:item.ext,size:item.size||'',time:item.time||'',last_score:typeof item.lastScore==='number'?item.lastScore:null,content:item.content,teacher_derived:item.teacherDerived===true};}
+function cloudLibraryItem(d){return {id:d.id,name:d.name,ext:d.ext,size:d.size,time:d.time,lastScore:d.last_score,content:d.content,teacherDerived:d.teacher_derived===true,createdAt:d.created_at,incarnation:d.incarnation,serverRevision:d.revision};}
+function libraryVersion(item){return item?.incarnation&&Number.isSafeInteger(item.serverRevision)&&item.serverRevision>0;}
+function libraryOperation(kind,item,extra={}){return {operation_id:libraryUUID(),kind,id:item.id,incarnation:item.incarnation,...extra};}
+async function libraryMutate(snap,ops){
+    if(!accountSnapshotCurrent(snap))throw Error('Сессия изменилась');
+    const {data,error}=await sb.rpc('library_mutate_v1',{p_user_id:snap.uid,p_operations:ops});
+    if(error)throw error;
+    if(!Array.isArray(data)||data.length!==ops.length)throw Error('Сервер не подтвердил операцию медиатеки');
+    return data.map((result,i)=>{
+        const op=ops[i];
+        const expected=op.kind==='clear'?'cleared':op.kind==='delete'?'deleted':'ok';
+        if(result.operation_id!==op.operation_id||![expected,'conflict'].includes(result.status))throw Error('Некорректное подтверждение медиатеки');
+        if(result.status==='ok'&&(!result.row||result.row.user_id!==snap.uid||result.row.id!==op.id||result.row.incarnation!==op.incarnation||!libraryVersion(cloudLibraryItem(result.row))))throw Error('Некорректная версия медиатеки');
+        return result;
+    });
+}
 let teacherLibraryGeneration=0;
 function libraryRecord(id){return libraryDrafts.get(id)?.item||state.library.find(x=>x.id===id);}
 function libraryRecordToken(item){
@@ -28,26 +49,30 @@ function sameLibraryPayload(a,b){
         (a.size||'')===(b.size||'')&&(a.time||'')===(b.time||'')&&
         (a.lastScore??null)===(b.lastScore??null)&&!!a.teacherDerived===!!b.teacherDerived;
 }
-function cloudRecordMatches(a,b){return sameLibraryPayload(a,b)&&a.createdAt===b.createdAt;}
+function cloudRecordMatches(a,b){return sameLibraryPayload(a,b)&&a.incarnation===b.incarnation&&a.serverRevision===b.serverRevision;}
+function forkLibraryDraft(id,draft){
+    const copy={...draft.item,id:'doc_'+libraryUUID(),incarnation:libraryUUID(),createdAt:undefined,serverRevision:undefined};
+    libraryDrafts.delete(id);
+    libraryDrafts.set(copy.id,{item:copy,status:'failed',revision:0});
+    rememberProtectedItems([copy]);
+    if(state.currentDocId===id){state.currentDocId=copy.id;invalidateDocumentArtifacts();}
+    showToast('Документ изменился на сервере. Ваш черновик сохранён отдельно как копия.','warning');
+}
 function reconcileLibraryDraft(item,previous){
     const draft=libraryDrafts.get(item.id);
     if(!draft)return item;
-    // A lost response can be confirmed by an authoritative read of the attempted payload.
-    if(sameLibraryPayload(draft.lastAttempt,item)&&(!previous||!previous.createdAt||previous.createdAt===item.createdAt)){
+    // A read may confirm the exact operation only when its incarnation and revision match.
+    const pending=draft.pendingOp;
+    const target=pending?.kind==='create'?1:pending?.expected_revision+1;
+    if(pending&&item.incarnation===pending.incarnation&&item.serverRevision===target&&sameLibraryPayload(draft.lastAttempt,item)){
         withLibraryRecordToken(item,libraryRecordToken(draft.item));
+        draft.pendingOp=null;draft.base=item;
         if(sameLibraryPayload(draft.item,item))libraryDrafts.delete(item.id);
+        else draft.item=withLibraryRecordToken({...draft.item,createdAt:item.createdAt,serverRevision:item.serverRevision},libraryRecordToken(draft.item));
         return item;
     }
     if(cloudRecordMatches(previous,item))return withLibraryRecordToken(item,libraryRecordToken(previous));
-    // A different record already uses this ID. Keep the local edits as a new copy,
-    // rather than letting Retry overwrite the server's version.
-    const id='doc_'+Date.now()+'_'+Math.random().toString(36).slice(2);
-    const copy={...draft.item,id,createdAt:undefined};
-    libraryDrafts.delete(item.id);
-    libraryDrafts.set(id,{item:copy,status:'failed',revision:0});
-    rememberProtectedItems([copy]);
-    if(state.currentDocId===item.id){state.currentDocId=id;invalidateDocumentArtifacts();}
-    showToast('Документ изменился на сервере. Ваш черновик сохранён отдельно как копия.','warning');
+    forkLibraryDraft(item.id,draft);
     return item;
 }
 function updateLibraryDraftFromEditor(){
@@ -71,7 +96,7 @@ function visibleLibraryItems(items){return items.filter(item=>!(item.teacherDeri
 function beginLibraryMutation(){libraryRevision++;const marker={};libraryPendingMutations.add(marker);return marker;}
 function endLibraryMutation(marker){
     if(libraryPendingMutations.delete(marker))libraryRevision++;
-    if(!libraryPendingMutations.size&&libraryRoleRefresh){const snap=libraryRoleRefresh;libraryRoleRefresh=null;if(accountSnapshotCurrent(snap)&&currentProfile?.role==='Преподаватель')void syncLibraryFromCloud().catch(()=>{});}
+    if(!libraryPendingMutations.size&&libraryRoleRefresh){const snap=libraryRoleRefresh;libraryRoleRefresh=null;if(accountSnapshotCurrent(snap))void syncLibraryFromCloud().catch(()=>{});}
 }
 function queueLibraryMutation(snap,operation){
     const marker=beginLibraryMutation();
@@ -141,7 +166,7 @@ function requireWorkspace(s){if(!workspaceSnapshotCurrent(s))throw Object.assign
 function requireSession(s,session){requireWorkspace(s);if(!s.uid||!s.identity||session?.user?.id!==s.uid||accountSessionKey(session)!==s.identity||!session.access_token)throw new Error('Сессия не подтверждена');}
 function trackAccountRequest(controller){accountRequestControllers.add(controller);return controller;}
 function clearWorkspaceData(){
-    authFormGeneration++;authEntryRequest=null;passwordChangePending=null;forgotRequest=null;roleMutations.clear();latestRoleMutation=0;creditRevision++;creditOperations.clear();latestCreditOperation=0;creditReconcileNeeded=false;creditReconcileScheduled=false;libraryRevision++;libraryReadGeneration++;beginLibraryIntent();protectedLibraryIds.clear();libraryDrafts.clear();libraryRoleRefresh=null;libraryPendingMutations.clear();libraryMutationQueue=Promise.resolve();
+    authFormGeneration++;authEntryRequest=null;passwordChangePending=null;forgotRequest=null;roleMutations.clear();latestRoleMutation=0;creditRevision++;creditOperations.clear();latestCreditOperation=0;creditReconcileNeeded=false;creditReconcileScheduled=false;libraryRevision++;libraryReadGeneration++;beginLibraryIntent();protectedLibraryIds.clear();libraryDrafts.clear();libraryDeleteOps.clear();libraryClearOp=null;libraryRoleRefresh=null;libraryPendingMutations.clear();libraryMutationQueue=Promise.resolve();
     const forgot=document.getElementById("forgot-submit-btn");if(forgot)forgot.disabled=false;
     if(typeof invalidateRedeemPromo==='function')invalidateRedeemPromo();
     for(const c of accountRequestControllers)c.abort();accountRequestControllers.clear();
@@ -687,7 +712,7 @@ async function syncLibraryFromCloud() {
     } else {
         const old=state.library,activeId=state.currentDocId,activeToken=libraryRecordToken(libraryRecord(activeId));
         state.library = (data || []).filter(d=>!d.teacher_derived||currentProfile?.role==='Преподаватель').map(d => {
-            const item={id:d.id,name:d.name,ext:d.ext,size:d.size,time:d.time,lastScore:d.last_score,content:d.content,teacherDerived:d.teacher_derived===true,createdAt:d.created_at};
+            const item=cloudLibraryItem(d);
             const previous=old.find(x=>x.id===item.id);
             if(libraryDrafts.has(item.id))return reconcileLibraryDraft(item,previous);
             if(cloudRecordMatches(previous,item))return withLibraryRecordToken(item,libraryRecordToken(previous));
@@ -709,82 +734,123 @@ persistLibrary = function(snap=accountSnapshot(),items=state.library,{writeback=
     const visible=item=>!protectedItem(item)||(currentProfile?.role==='Преподаватель'&&teacherEpoch===teacherLibraryGeneration);
     const candidates=[];
     for(const item of items.filter(allowed).slice(0,25)){
-        const current=libraryRecord(item.id),draft=libraryDrafts.get(item.id);
+        const current=libraryRecord(item.id),confirmed=state.library.find(x=>x.id===item.id);
         const token=recordToken||libraryRecordToken(current)||libraryRecordToken(item);
-        if(writeback&&(!current||libraryRecordToken(current)!==token))continue;
-        const payload=withLibraryRecordToken({...item,teacherDerived:!!protectedItem(item)},token);
-        let revision=null,tracked=null;
-        if(writeback&&draft){
-            draft.item=payload;draft.revision++;revision=draft.revision;tracked=draft;
-            // An explicitly failed save remains local until the user chooses Retry.
-            if(draft.status==='failed')continue;
-        }else if(!writeback&&(draft||!state.library.some(x=>x.id===item.id))){
-            tracked={item:payload,status:'pending',revision:0,lastAttempt:draft?.lastAttempt};
-            libraryDrafts.set(item.id,tracked);revision=0;
+        if(libraryDeletionIntents.has(token)||writeback&&(!current||libraryRecordToken(current)!==token))continue;
+        let draft=libraryDrafts.get(item.id);
+        const payload=withLibraryRecordToken({...item,incarnation:current?.incarnation||item.incarnation||libraryUUID(),teacherDerived:!!protectedItem(item)},token);
+        if(!draft){
+            // Confirmed records need retryable revisions too; absence of a server version is not permission to insert.
+            if(confirmed&&!libraryVersion(confirmed)){showToast('Обновите медиатеку перед сохранением этой записи.','warning');continue;}
+            draft={item:payload,status:'pending',revision:0,base:confirmed||null,pendingOp:null};
+            libraryDrafts.set(item.id,draft);
+        }else{
+            draft.item=payload;draft.revision++;
+            if(writeback&&draft.status==='failed')continue;
+            if(!writeback)draft.status='pending';
         }
-        candidates.push({item:payload,token,tracked,revision});
+        candidates.push({item:payload,token,draft,revision:draft.revision});
     }
     renderLibrary();
     return queueLibraryMutation(snap,async()=>{
-        const accepted=candidates.filter(c=>allowed(c.item)&&(
-            !writeback||(libraryRecordToken(state.library.find(x=>x.id===c.item.id))===c.token&&
-                (!c.tracked||(libraryDrafts.get(c.item.id)===c.tracked&&c.tracked.revision===c.revision)))
-        ));
-        for(const c of candidates)if(!accepted.includes(c)&&c.tracked&&libraryDrafts.get(c.item.id)===c.tracked&&!writeback)libraryDrafts.delete(c.item.id);
-        if(!accepted.length){renderLibrary();return {cancelled:true};}
-        const rows=accepted.map(({item})=>({id:item.id,user_id:snap.uid,name:item.name,ext:item.ext,size:item.size||'',time:item.time||'',last_score:typeof item.lastScore==='number'?item.lastScore:null,content:item.content,teacher_derived:item.teacherDerived}));
-        for(const c of accepted)if(c.tracked)c.tracked.lastAttempt=c.item;
-        try{
-            const result=await sb.from('user_documents').upsert(rows,{onConflict:'id,user_id'});
-            if(result.error)throw result.error;
-            if(accountSnapshotCurrent(snap)){
-                rememberProtectedItems(accepted.map(c=>c.item));
-                for(const c of accepted)if(c.tracked&&libraryDrafts.get(c.item.id)===c.tracked){
-                    if(c.tracked.revision===c.revision)libraryDrafts.delete(c.item.id);
-                    else c.tracked.status='failed'; // newer edits remain available as a draft
+        let ok=true;
+        for(const c of candidates){
+            const {item,token,draft,revision}=c;
+            if(!accountSnapshotCurrent(snap))return {cancelled:true};
+            if(!allowed(item)){
+                if(libraryDrafts.get(item.id)===draft&&!draft.pendingOp&&!draft.base)libraryDrafts.delete(item.id);
+                else if(libraryDrafts.get(item.id)===draft)draft.status='failed';
+                continue;
+            }
+            if(libraryDrafts.get(item.id)!==draft||writeback&&(libraryDeletionIntents.has(token)||draft.revision!==revision))continue;
+            if(writeback&&draft.status==='failed'&&!draft.base)continue;
+            try{
+                // Replay the exact previous request before sending any newer edit.
+                // The server receipt prevents re-creating a successfully deleted record.
+                const replay=draft.pendingOp;
+                let op=replay||libraryOperation(draft.base?'update':'create',item,{
+                    ...(draft.base?{expected_revision:draft.base.serverRevision}:{}),payload:libraryPayload(item)
+                });
+                for(let step=0;step<2;step++){
+                    draft.pendingOp=op;
+                    draft.lastAttempt=withLibraryRecordToken(cloudLibraryItem({...op.payload,id:op.id,incarnation:op.incarnation}),token);
+                    const [result]=await libraryMutate(snap,[op]);
+                    if(!accountSnapshotCurrent(snap))return {cancelled:true};
+                    if(result.status!=='ok'){
+                        ok=false;
+                        if(libraryDrafts.get(item.id)===draft&&visible(item)){
+                            state.library=state.library.filter(x=>x.id!==item.id);
+                            forkLibraryDraft(item.id,draft);libraryRoleRefresh=snap;
+                        }
+                        break;
+                    }
+                    const committed=withLibraryRecordToken(cloudLibraryItem(result.row),token);
+                    rememberProtectedItems([committed]);
+                    draft.pendingOp=null;draft.base=committed;
+                    if(visible(committed))commitLibraryRecords([committed]);
+                    if(!visible(committed)||libraryDrafts.get(item.id)!==draft)break;
+                    if(!sameLibraryPayload(item,committed)&&replay&&step===0&&allowed(item)&&!libraryDeletionIntents.has(token)&&draft.revision===revision){
+                        op=libraryOperation('update',committed,{expected_revision:committed.serverRevision,payload:libraryPayload(item)});
+                        continue;
+                    }
+                    if(draft.revision===revision&&sameLibraryPayload(draft.item,committed))libraryDrafts.delete(item.id);
+                    else {draft.status='failed';draft.item=withLibraryRecordToken({...draft.item,createdAt:committed.createdAt,serverRevision:committed.serverRevision},token);}
+                    if(notify){
+                        if(libraryDrafts.has(item.id))showToast('Предыдущая версия сохранена. Новые изменения ожидают сохранения.','info');
+                        else showToast(`Сохранено в Медиатеку аккаунта: «${item.name}»`,'success');
+                    }
+                    break;
                 }
-                const committed=accepted.map(c=>c.item).filter(visible);
-                commitLibraryRecords(committed);
-                if(notify&&committed.length){
-                    if(committed.some(item=>libraryDrafts.has(item.id)))showToast('Предыдущая версия сохранена. Новые изменения ожидают сохранения.','info');
-                    else showToast(`Сохранено в Медиатеку аккаунта: «${committed[0].name}»`,'success');
+            }catch(error){
+                ok=false;
+                if(accountSnapshotCurrent(snap)&&libraryDrafts.get(item.id)===draft){
+                    draft.status='failed';showToast('Не удалось подтвердить сохранение медиатеки. Повторите сохранение.','warning');
                 }
             }
-            return {ok:true};
-        }catch(error){
-            if(accountSnapshotCurrent(snap)){
-                for(const c of accepted)if(c.tracked&&libraryDrafts.get(c.item.id)===c.tracked)c.tracked.status='failed';
-                renderLibrary();showToast('Не удалось подтвердить сохранение медиатеки. Повторите сохранение.','warning');
-            }
-            return {error};
         }
+        if(accountSnapshotCurrent(snap))renderLibrary();
+        return {ok};
     });
 };
 function retryLibrarySave(e,id){
     e.stopPropagation();
     const draft=libraryDrafts.get(id);
-    if(draft?.status==='failed')return persistLibrary(accountSnapshot(),[draft.item],{notify:true});
+    if(draft?.status==='failed'&&!libraryDeleteOps.has(id))return persistLibrary(accountSnapshot(),[draft.item],{notify:true});
 }
 deleteLibraryItem = function(e,id){
     e.stopPropagation();
     if(!sb||!currentUser||accountSwitchPending)return;
     const snap=accountSnapshot(),privilege=privilegedAccessGeneration;
-    const item=state.library.find(x=>x.id===id)||libraryDrafts.get(id)?.item;
-    const protectedItem=item?.teacherDerived===true||protectedLibraryIds.has(id);
+    const item=libraryRecord(id);
+    if(!item?.incarnation)return;
+    const token=libraryRecordToken(item),protectedItem=item.teacherDerived===true||protectedLibraryIds.has(id);
+    libraryDeletionIntents.add(token);
+    if(state.currentDocId===id)invalidateDocumentArtifacts();
     beginLibraryIntent();
     return queueLibraryMutation(snap,async()=>{
-        if(protectedItem&&(currentProfile?.role!=='Преподаватель'||privilege!==privilegedAccessGeneration))return {cancelled:true};
+        if(protectedItem&&(currentProfile?.role!=='Преподаватель'||privilege!==privilegedAccessGeneration)){libraryDeletionIntents.delete(token);return {cancelled:true};}
+        const latest=libraryRecord(id);
+        if(libraryRecordToken(latest)!==token)return {cancelled:true};
+        const draft=libraryDrafts.get(id),base=draft?.base||state.library.find(x=>x.id===id);
+        const pending=libraryDeleteOps.get(id);
+        const op=pending?.token===token?pending.op:libraryOperation('delete',item,{
+            expected_revision:base?.serverRevision||1,include_teacher:protectedItem,
+            ...(draft?.pendingOp?{after_operation_id:draft.pendingOp.operation_id}:{})
+        });
+        libraryDeleteOps.set(id,{token,op});
         try{
-            // A network error is ambiguous: the server may already have committed a failed draft.
-            let query=sb.from('user_documents').delete().eq('id',id).eq('user_id',snap.uid);
-            if(!protectedItem)query=query.eq('teacher_derived',false);
-            const result=await query;
-            if(result.error)throw result.error;
+            const [result]=await libraryMutate(snap,[op]);
             if(!accountSnapshotCurrent(snap))return;
-            libraryDrafts.delete(id);
-            state.library=state.library.filter(x=>x.id!==id);
-            if(state.currentDocId===id){state.currentDocId=null;invalidateDocumentArtifacts();}
+            libraryDeleteOps.delete(id);
+            if(libraryRecordToken(libraryRecord(id))===token){
+                libraryDrafts.delete(id);state.library=state.library.filter(x=>x.id!==id);
+                if(state.currentDocId===id){state.currentDocId=null;invalidateDocumentArtifacts();}
+            }
+            if(result.status==='conflict'){
+                showToast('Документ уже изменился. Новая серверная версия не удалена.','warning');
+                libraryRoleRefresh=snap;
+            }
             libraryRevision++;renderLibrary();
-        }catch(error){if(accountSnapshotCurrent(snap))showToast('Не удалось удалить файл из медиатеки','warning');return {error};}
+        }catch(error){if(accountSnapshotCurrent(snap))showToast('Не удалось подтвердить удаление. Повторите удаление.','warning');return {error};}
     });
 };

@@ -204,10 +204,9 @@ function importLibraryJson(e) {
                     const ids=new Set((existing.data||[]).map(row=>row.id));
                     written=candidates.filter(item=>allowed(item)&&!ids.has(item.id));
                     if(written.length){
-                        const rows=written.map(item=>({id:item.id,user_id:snap.uid,name:item.name,ext:item.ext,content:item.content,size:item.size,time:item.time,last_score:item.lastScore,teacher_derived:item.teacherDerived}));
-                        // INSERT-only prevents even an unseen collision from overwriting a row.
-                        const result=await sb.from('user_documents').insert(rows);
-                        if(result.error)throw result.error;
+                        const ops=written.map(item=>libraryOperation('create',{...item,incarnation:libraryUUID()},{payload:libraryPayload(item),source:'import'}));
+                        const results=await libraryMutate(snap,ops);
+                        written=results.filter(x=>x.status==='ok').map(x=>cloudLibraryItem(x.row));
                         if(accountSnapshotCurrent(snap))rememberProtectedItems(written);
                     }
                 }

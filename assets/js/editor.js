@@ -76,13 +76,19 @@ async function clearAccountLibrary() {
     return queueLibraryMutation(snap,async()=>{
         const teacher=teacherAtConfirm&&privilege===privilegedAccessGeneration&&currentProfile?.role==='Преподаватель';
         try{
-            const query=sb.from('user_documents').delete().eq('user_id',snap.uid);
-            const result=await (teacher?query:query.eq('teacher_derived',false));
-            if(result.error)throw result.error;
+            // Clear retries replay the same operation rather than deleting documents created since a lost response.
+            const recordsAtDispatch=new Map(state.library.map(x=>[x.id,libraryRecordToken(x)]));
+            const attempt=libraryClearOp||{op:{kind:'clear',operation_id:libraryUUID(),include_teacher:teacher},records:recordsAtDispatch,drafts:clearedDrafts};
+            if(attempt.op.include_teacher&&!teacher){libraryClearOp=null;return {cancelled:true};}
+            libraryClearOp=attempt;
+            const [result]=await libraryMutate(snap,[attempt.op]);
+            if(result.status!=='cleared')throw Error('Очистка не подтверждена');
             if(!accountSnapshotCurrent(snap))return;
-            const keep=item=>!teacher&&(item.teacherDerived||protectedLibraryIds.has(item.id));
-            state.library=visibleLibraryItems(state.library.filter(keep));
-            for(const [id,draft] of clearedDrafts)if(libraryDrafts.get(id)===draft&&!keep(draft.item))libraryDrafts.delete(id);
+            libraryClearOp=null;
+            const keep=item=>!attempt.op.include_teacher&&(item.teacherDerived||protectedLibraryIds.has(item.id));
+            const records=result.replayed?attempt.records:recordsAtDispatch;
+            state.library=visibleLibraryItems(state.library.filter(item=>keep(item)||records.get(item.id)!==libraryRecordToken(item)));
+            for(const [id,draft] of (result.replayed?attempt.drafts:clearedDrafts))if(libraryDrafts.get(id)===draft&&!keep(draft.item))libraryDrafts.delete(id);
             if(!state.library.some(x=>x.id===state.currentDocId)&&!libraryDrafts.has(state.currentDocId))state.currentDocId=null;
             libraryRevision++;renderLibrary();
             showToast(teacher?'Доступные документы удалены':'Доступные документы удалены. Защищённые копии сохраняются.','info');
@@ -165,8 +171,8 @@ function renderLibrary() {
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                     ${scoreBadge}
-                    ${item.draftStatus==='pending'?'<span class="text-xs text-slate-400">Сохранение…</span>':item.draftStatus==='failed'?'<span class="text-xs text-rose-500">Не подтверждён</span><button data-on-click="retry-library-save" data-doc-id="'+escapeHtml(item.id)+'" class="text-xs text-indigo-500">Повторить</button>':''}
-                    <button data-on-click="delete-library-item" data-doc-id="${escapeHtml(item.id)}" class="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition" title="Удалить из медиатеки">
+                    ${typeof libraryDeleteOps!=='undefined'&&libraryDeleteOps.has(item.id)?'<span class="text-xs text-amber-500">Удаление не подтверждено</span>':item.draftStatus==='pending'?'<span class="text-xs text-slate-400">Сохранение…</span>':item.draftStatus==='failed'?'<span class="text-xs text-rose-500">Не подтверждён</span><button data-on-click="retry-library-save" data-doc-id="'+escapeHtml(item.id)+'" class="text-xs text-indigo-500">Повторить</button>':''}
+                    <button data-on-click="delete-library-item" data-doc-id="${escapeHtml(item.id)}" class="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition" title="Удалить из медиатеки / повторить удаление">
                         <i data-lucide="x" class="w-3.5 h-3.5"></i>
                     </button>
                 </div>
