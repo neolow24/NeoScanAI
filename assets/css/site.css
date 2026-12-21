@@ -263,3 +263,7 @@ html.dark #collections-status:not(:empty) {color:#fbbf24;}
 #collections-open[aria-current=page] {background:var(--neo-nav-hover);color:var(--neo-nav-accent);}
 @media(max-width:850px) { .collections-layout {grid-template-columns:minmax(0,1fr);gap:12px;} .collections-folder-list {max-height:200px;} .collections-folders,.collections-content {padding:14px;} }
 @media(max-width:480px) { .collections-content-head,.collection-row-actions {align-items:stretch;} .collection-row-actions {width:100%;} .collection-row-actions select {max-width:100%;flex:1 1 110px;} .collection-row-actions button {flex:1 1 auto;} }
+
+.collections-pagination {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-top:14px;}
+.collections-pagination[hidden] {display:none;}
+#collections-page-info {font-size:12px;color:var(--collection-muted);text-align:center;}

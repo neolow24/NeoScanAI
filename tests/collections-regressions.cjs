@@ -187,8 +187,14 @@ test('QA-004: all metadata is loaded in ordered pages, counted accurately, and e
     const f=fixture({works,folders});await f.open(false);
     assert.equal(f.get('collections-list').children.length,501);
     assert.match(f.get('collections-count').textContent,/1[\s,.]?001/);
-    assert.equal(f.get('collections-works').children.length,1001);
-    assert.equal(new Set(f.get('collections-works').children.map(row=>row.children[0].children[0].textContent)).size,1001);
+    assert.equal(f.get('collections-works').children.length,25);
+    assert.match(f.get('collections-works').textContent,/Student 0000/);
+    assert.doesNotMatch(f.get('collections-works').textContent,/Student 1000/);
+    // Search is applied before UI pagination: the last loaded row is findable
+    // without opening the 41st page. Export must ignore this active filter.
+    const search=f.get('collections-search');search.value='Student 1000';search.handlers.input({target:search});await tick();
+    assert.equal(f.get('collections-works').children.length,1);
+    assert.match(f.get('collections-works').textContent,/Student 1000/);
     const pages=f.requests.filter(metadata);
     assert.ok(pages.length>1);assert.ok(pages.every(p=>p.range&&p.orders.some(([key])=>key==='id')));
     f.get('collections-export').click();await tick();
@@ -281,4 +287,102 @@ test('QA-007: confirmed work deletion survives a subsequent metadata failure',as
     f.behavior.fail=()=>null;await f.refresh();
     assert.doesNotMatch(f.get('collections-works').textContent,/Student x/);
     assert.equal(f.requests.filter(r=>r.table==='review_collection_items'&&r.operation==='delete').length,1);
+});
+
+
+// UI pagination is purely presentational; searches and exports use the complete
+// metadata set already loaded from the synthetic API.
+const pageItems=(length,folder='A',prefix='a')=>Array.from({length},(_,i)=>item(prefix+String(i).padStart(3,'0'),folder));
+const visibleNames=f=>f.get('collections-works').children
+    .map(row=>row.children[0]?.children[0]?.textContent).filter(Boolean);
+const searchInput=async(f,value)=>{
+    const field=f.get('collections-search');field.value=value;field.handlers.input({target:field});await tick();
+};
+const pageClick=async(f,id)=>{f.get(id).click();await tick();};
+
+test('QA-008: pagination navigates all rows once, with disabled first/last controls and no additional API reads',async()=>{
+    const f=fixture({works:pageItems(51)});await f.open(false);
+    const count=f.requests.length, seen=[];
+    assert.equal(f.get('collections-prev').disabled,true);
+    assert.equal(f.get('collections-next').disabled,false);
+    assert.equal(f.get('collections-pagination').hidden,false);
+    assert.ok(f.get('collections-page-info').textContent);
+    seen.push(...visibleNames(f));assert.equal(seen.length,25);
+    await pageClick(f,'collections-next');assert.equal(visibleNames(f).length,25);
+    assert.equal(f.get('collections-prev').disabled,false);
+    seen.push(...visibleNames(f));
+    await pageClick(f,'collections-next');assert.deepEqual(visibleNames(f),['Student a050']);
+    assert.equal(f.get('collections-next').disabled,true);
+    seen.push(...visibleNames(f));assert.equal(new Set(seen).size,51);
+    assert.equal(f.requests.length,count,'page navigation must not refetch metadata');
+    await pageClick(f,'collections-prev');assert.equal(visibleNames(f)[0],'Student a025');
+});
+
+test('QA-008: search finds a last-page row, preserves folder count, and resets to first page when cleared',async()=>{
+    const f=fixture({works:pageItems(76)});await f.open(false);
+    await pageClick(f,'collections-next');assert.equal(visibleNames(f)[0],'Student a025');
+    const requestCount=f.requests.length;
+    await searchInput(f,'Student a075');assert.deepEqual(visibleNames(f),['Student a075']);
+    assert.match(f.get('collections-count').textContent,/76/);
+    assert.equal(f.get('collections-prev').disabled,true);
+    await searchInput(f,'missing work');assert.equal(visibleNames(f).length,0);
+    await searchInput(f,'');assert.equal(visibleNames(f).length,25);
+    assert.equal(visibleNames(f)[0],'Student a000');assert.equal(f.requests.length,requestCount);
+});
+
+test('QA-008: refreshing preserves a valid page; selecting a different folder resets to its first page',async()=>{
+    const f=fixture({works:[...pageItems(52),...pageItems(30,'B','b')]});await f.open(false);
+    await pageClick(f,'collections-next');assert.equal(visibleNames(f)[0],'Student a025');
+    await f.refresh();assert.equal(visibleNames(f)[0],'Student a025');
+    await f.select('Class B');assert.equal(visibleNames(f)[0],'Student b000');
+    assert.equal(f.get('collections-prev').disabled,true);
+    await pageClick(f,'collections-next');assert.equal(visibleNames(f)[0],'Student b025');
+    await f.select('Class A');assert.equal(visibleNames(f)[0],'Student a000');
+});
+
+test('QA-008: deletion of the last item on the last page clamps to the remaining page',async()=>{
+    const f=fixture({works:pageItems(26)});await f.open(false);
+    await pageClick(f,'collections-next');assert.deepEqual(visibleNames(f),['Student a025']);
+    const del=f.walk(f.get('collections-works')).find(el=>el.tagName==='BUTTON'&&el.textContent==='Удалить');assert.ok(del);
+    del.click();await tick();
+    assert.equal(f.data.review_collection_items.length,25);
+    assert.equal(visibleNames(f).length,25);assert.equal(visibleNames(f)[0],'Student a000');
+    assert.equal(f.get('collections-prev').disabled,true);
+    assert.equal(f.get('collections-next').disabled,true);
+});
+
+test('QA-008: moving the last item on the last page clamps the source page and exposes the moved work in its destination',async()=>{
+    const f=fixture({works:pageItems(26)});await f.open(false);
+    await pageClick(f,'collections-next');assert.deepEqual(visibleNames(f),['Student a025']);
+    const move=f.walk(f.get('collections-works')).find(el=>el.tagName==='SELECT');assert.ok(move);
+    move.value='B';move.handlers.change();await tick();
+    assert.equal(visibleNames(f).length,25);assert.equal(visibleNames(f)[0],'Student a000');
+    assert.equal(f.get('collections-prev').disabled,true);
+    await f.select('Class B');assert.deepEqual(visibleNames(f),['Student a025']);
+});
+
+test('QA-008: filtered multi-page folder ZIP and Excel still export all 26 works',async()=>{
+    const f=fixture({works:pageItems(26)});await f.open(false);
+    await searchInput(f,'Student a025');assert.deepEqual(visibleNames(f),['Student a025']);
+    f.get('collections-export').click();await tick();
+    assert.equal(f.spreadsheets[0].book.sheet.length,27);
+    f.get('collections-zip').click();await tick();
+    assert.equal(f.downloads.length,1);
+    const bytes=Buffer.from(await f.downloads[0].blob.arrayBuffer());
+    assert.equal(bytes.readUInt32LE(bytes.length-22),0x06054b50,'ZIP end marker');
+    assert.equal(bytes.readUInt16LE(bytes.length-12),52,'26 works plus 26 reports');
+});
+
+test('QA-008: active pagination information updates when switching locale without changing page',async()=>{
+    const f=fixture({works:pageItems(51)});await f.open(false);
+    await pageClick(f,'collections-next');assert.equal(visibleNames(f)[0],'Student a025');
+    const ru=f.get('collections-page-info').textContent;
+    for(const locale of ['en','kk']){
+        f.ctx.NeoI18n.setLanguage(locale);
+        const label=f.get('collections-page-info').textContent;
+        assert.ok(label);assert.notEqual(label,ru);
+        assert.equal(visibleNames(f)[0],'Student a025');
+    }
+    f.ctx.NeoI18n.setLanguage('ru');
+    assert.equal(f.get('collections-page-info').textContent,ru);
 });

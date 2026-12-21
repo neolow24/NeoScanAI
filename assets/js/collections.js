@@ -2,7 +2,8 @@
 globalThis.NeoCollections = (() => {
     const $ = id => document.getElementById(id);
     const dialog = () => $('collections-dialog');
-    let session = null, folders = [], works = [], folder = null, pending = null, busy = false, stale = true;
+    let session = null, folders = [], works = [], folder = null, pending = null, busy = false, stale = true, page = 1, pageCount = 1;
+    const pageSize = 25;
     const teacher = () => !!currentUser && currentProfile?.role === 'Преподаватель';
     const valid = s => !!s && session === s && privilegedSnapshotCurrent(s) && teacher() && dialog() && !dialog().hidden;
     const t = key => globalThis.NeoI18n?.t(key) || key;
@@ -11,14 +12,15 @@ globalThis.NeoCollections = (() => {
     function button(key, fn) { const el=label(node('button','', 'collection-btn'),key);el.type='button';el.addEventListener('click',fn);return el; }
     function status(key) { label($('collections-status'),key); }
     function reset() {
-        session=null;folders=[];works=[];folder=null;pending=null;busy=false;stale=true;
+        session=null;folders=[];works=[];folder=null;pending=null;busy=false;stale=true;page=1;pageCount=1;
         if(dialog())dialog().hidden=true;
         $('analyzer-main')?.classList.toggle('neo-collections-active',false);
         $('collections-open')?.removeAttribute('aria-current');
         dialog()?.removeAttribute('aria-busy');
-        for(const id of ['collections-list','collections-works','collections-current-title','collections-count','collections-save-document','collections-status']) $(id)?.replaceChildren();
+        for(const id of ['collections-list','collections-works','collections-current-title','collections-count','collections-save-document','collections-status','collections-page-info']) $(id)?.replaceChildren();
         for(const id of ['collections-name','collections-student','collections-search','collections-rename-name']) if($(id))$(id).value='';
         if($('collections-save'))$('collections-save').hidden=true;
+        if($('collections-pagination'))$('collections-pagination').hidden=true;
         if($('collections-rename-form'))$('collections-rename-form').hidden=true;
     }
     function access() {
@@ -40,6 +42,8 @@ globalThis.NeoCollections = (() => {
         }
         $('collections-save-submit').disabled=blocked||!folder;
         for(const id of ['collections-rename','collections-delete','collections-export','collections-zip']) $(id).disabled=blocked||!folder;
+        $('collections-prev').disabled=blocked||page<=1;
+        $('collections-next').disabled=blocked||page>=pageCount;
     }
     async function run(fn, allowStale=false) {
         const s=session;if(!valid(s)||busy||(stale&&!allowStale))return;
@@ -66,7 +70,7 @@ globalThis.NeoCollections = (() => {
         const nextFolder=nextFolders.some(f=>f.id===requested)?requested:(nextFolders[0]?.id||null);
         const nextWorks=nextFolder?await pages(()=>sb.from('review_collection_items').select('id,student_name,document_name,score,created_at').eq('user_id',s.uid).eq('collection_id',nextFolder).order('created_at',{ascending:false}).order('id'),s):[];
         if(valid(s)){
-            if(folder!==nextFolder)$('collections-rename-form').hidden=true;
+            if(folder!==nextFolder){$('collections-rename-form').hidden=true;page=1;}
             folders=nextFolders;folder=nextFolder;works=nextWorks;stale=false;render();controls();
         }
     }
@@ -91,11 +95,25 @@ globalThis.NeoCollections = (() => {
         $('collections-save-submit').disabled=busy||stale||!selected;
         $('collections-save-document').textContent=pending?.document_name||'';
         $('collections-folder-actions').hidden=!folder;
+        renderWorks();
+    }
+    function renderWorks() {
+        const selected=folders.find(f=>f.id===folder);
         const items=$('collections-works');items.replaceChildren();
         const search=$('collections-search').value.toLocaleLowerCase();
         const visible=works.filter(x=>(x.student_name+' '+x.document_name).toLocaleLowerCase().includes(search));
+        pageCount=Math.max(1,Math.ceil(visible.length/pageSize));
+        page=Math.min(Math.max(page,1),pageCount);
+        const start=(page-1)*pageSize,end=Math.min(start+pageSize,visible.length);
+        const pagination=$('collections-pagination'), indicator=$('collections-page-info');
+        pagination.hidden=pageCount<=1;
+        if(visible.length){
+            const range=[start+1,end,visible.length];
+            if(NeoI18n.writeMessage)NeoI18n.writeMessage(indicator,locale=>NeoI18n.format('Показано {0}–{1} из {2}',range,locale));
+            else indicator.textContent=range[0]+'–'+range[1]+' / '+range[2];
+        }else indicator.textContent='';
         if(!visible.length){items.append(label(node('p','','collection-empty'),!selected?'Выберите или создайте папку':search?'Ничего не найдено':'В этой папке пока нет работ'));return;}
-        for(const w of visible){
+        for(const w of visible.slice(start,end)){
             const row=node('div','','collection-row');const info=node('div','');
             const meta=node('small','');
             const format=locale=>w.document_name+' · '+w.score+'% · '+new Date(w.created_at).toLocaleDateString(locale);
@@ -159,7 +177,9 @@ globalThis.NeoCollections = (() => {
         $('collections-close').addEventListener('click',()=>{reset();$('analyzer-main')?.focus?.();});
         document.querySelector?.('.neo-brand')?.addEventListener('click',reset);
         $('collections-refresh').addEventListener('click',()=>run(load,true));
-        $('collections-search').addEventListener('input',()=>{if(!busy&&!stale){render();controls();}});
+        $('collections-search').addEventListener('input',()=>{if(valid(session)&&!busy&&!stale){page=1;renderWorks();controls();}});
+        $('collections-prev').addEventListener('click',()=>{if(valid(session)&&!busy&&!stale&&page>1){page--;renderWorks();controls();}});
+        $('collections-next').addEventListener('click',()=>{if(valid(session)&&!busy&&!stale&&page<pageCount){page++;renderWorks();controls();}});
         $('collections-create').addEventListener('submit',e=>{e.preventDefault();void run(async s=>{
             const name=$('collections-name').value.trim();if(!name)return;
             const row=await query(sb.from('review_collections').insert({user_id:s.uid,name}).select('id').single(),s);
