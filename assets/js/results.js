@@ -1,9 +1,9 @@
 function renderResults(report, engineLabel, usedCloud, piiMaskedCount) {
-    document.getElementById('result-engine-badge').textContent = engineLabel;
-    document.getElementById('result-meta-line').textContent = `Документ: ${state.currentDocName} • Сегментов: ${report.segments.length}`;
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('result-engine-badge'), engineLabel) : document.getElementById('result-engine-badge').textContent = engineLabel);
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('result-meta-line'), `Документ: ${state.currentDocName} • Сегментов: ${report.segments.length}`) : document.getElementById('result-meta-line').textContent = `Документ: ${state.currentDocName} • Сегментов: ${report.segments.length}`);
     document.getElementById('privacy-status-pill').innerHTML = usedCloud
-        ? `<i data-lucide="cloud" class="w-3.5 h-3.5"></i> Облачный ИИ${piiMaskedCount > 0 ? ` • Скрыто ПДн: ${piiMaskedCount}` : ''}`
-        : `<i data-lucide="shield" class="w-3.5 h-3.5"></i> Локальный анализ`;
+        ? `<i data-lucide="cloud" class="w-3.5 h-3.5"></i><!--neo-i18n--> Облачный ИИ<!--/neo-i18n-->${piiMaskedCount > 0 ? ` <!--neo-i18n-->• Скрыто ПДн: <!--/neo-i18n-->${piiMaskedCount}` : ''}`
+        : `<i data-lucide="shield" class="w-3.5 h-3.5"></i><!--neo-i18n--> Локальный анализ<!--/neo-i18n-->`;
 
     const score = report.aiProbability;
     const arc = document.getElementById('score-gauge-arc');
@@ -21,13 +21,13 @@ function renderResults(report, engineLabel, usedCloud, piiMaskedCount) {
     }
 
     document.getElementById('score-number').textContent = `${score}%`;
-    vPill.textContent = report.verdictTitle;
-    document.getElementById('detected-kind-pill').textContent = report.contentType;
-    document.getElementById('verdict-description').textContent = report.verdictSummary;
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(vPill, report.verdictTitle) : vPill.textContent = report.verdictTitle);
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('detected-kind-pill'), report.contentType) : document.getElementById('detected-kind-pill').textContent = report.contentType);
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('verdict-description'), report.verdictSummary) : document.getElementById('verdict-description').textContent = report.verdictSummary);
 
     document.getElementById('xai-factors-container').innerHTML = report.xaiFactors.map(f => {
         const color = f.score >= 65 ? 'bg-rose-600' : (f.score >= 36 ? 'bg-amber-500' : 'bg-emerald-600');
-        return `<div class="space-y-1"><div class="flex items-center justify-between text-xs"><span class="text-slate-600 dark:text-zinc-300 font-medium">${escapeHtml(f.label)}</span><span class="font-mono font-bold text-slate-800 dark:text-zinc-100">${f.score}%</span></div><div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden"><div class="${color} h-full rounded-full transition-all duration-700" style="width: ${f.score}%"></div></div></div>`;
+        return `<div class="space-y-1"><div class="flex items-center justify-between text-xs"><span class="text-slate-600 dark:text-zinc-300 font-medium"><!--neo-i18n-->${escapeHtml(f.label)}<!--/neo-i18n--></span><span class="font-mono font-bold text-slate-800 dark:text-zinc-100">${f.score}%</span></div><div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden"><div class="${color} h-full rounded-full transition-all duration-700" style="width: ${f.score}%"></div></div></div>`;
     }).join('');
 
     const d = report.distribution;
@@ -39,25 +39,25 @@ function renderResults(report, engineLabel, usedCloud, piiMaskedCount) {
     document.getElementById('dist-human-bar').style.width = `${d.human}%`;
 
     const fmt = report.formatting;
-    document.getElementById('sterility-badge').textContent = `Стерильность: ${fmt.sterilityScore}%`;
-    document.getElementById('formatting-summary-box').innerHTML = `<strong>Вывод:</strong> ${escapeHtml(fmt.summary)}`;
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('sterility-badge'), `Стерильность: ${fmt.sterilityScore}%`) : document.getElementById('sterility-badge').textContent = `Стерильность: ${fmt.sterilityScore}%`);
+    document.getElementById('formatting-summary-box').innerHTML = `<strong><!--neo-i18n-->Вывод:<!--/neo-i18n--></strong> <!--neo-i18n-->${escapeHtml(fmt.summary)}<!--/neo-i18n-->`;
     document.getElementById('formatting-metrics-list').innerHTML = fmt.metrics.map(m => {
         const stCls = m.status === 'ai' ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30' : m.status === 'mixed' ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30' : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
         const stText = m.status === 'ai' ? 'ИИ' : (m.status === 'mixed' ? 'Смеш.' : 'Норма');
-        return `<div class="p-3 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-1"><div class="flex items-start justify-between gap-1.5"><span class="text-[11px] font-semibold text-slate-600 dark:text-zinc-300">${escapeHtml(m.label)}</span><span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${stCls}">${stText}</span></div><div class="text-xs font-mono font-bold text-slate-900 dark:text-zinc-50 break-words">${escapeHtml(m.value)}</div><p class="text-[11px] text-slate-500 dark:text-zinc-400 leading-snug">${escapeHtml(m.detail)}</p></div>`;
+        return `<div class="p-3 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-1"><div class="flex items-start justify-between gap-1.5"><span class="text-[11px] font-semibold text-slate-600 dark:text-zinc-300"><!--neo-i18n-->${escapeHtml(m.label)}<!--/neo-i18n--></span><span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${stCls}"><!--neo-i18n-->${stText}<!--/neo-i18n--></span></div><div class="text-xs font-mono font-bold text-slate-900 dark:text-zinc-50 break-words"><!--neo-i18n-->${escapeHtml(m.value)}<!--/neo-i18n--></div><p class="text-[11px] text-slate-500 dark:text-zinc-400 leading-snug"><!--neo-i18n-->${escapeHtml(m.detail)}<!--/neo-i18n--></p></div>`;
     }).join('');
 
     const cf = report.commentForensics;
-    document.getElementById('markers-count-pill').textContent = `Маркеров: ${report.lexicalMarkers.length}`;
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('markers-count-pill'), `Маркеров: ${report.lexicalMarkers.length}`) : document.getElementById('markers-count-pill').textContent = `Маркеров: ${report.lexicalMarkers.length}`);
     document.getElementById('forensics-3part-container').innerHTML = `
-        <div class="p-3 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border"><div class="text-[11px] font-bold text-slate-800 dark:text-zinc-100 mb-1">Анализ комментариев</div><p class="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">${escapeHtml(cf.placement)}</p></div>
-        <div class="p-3 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border"><div class="text-[11px] font-bold text-slate-800 dark:text-zinc-100 mb-1.5">Предлоги и речевые связки</div><div class="flex flex-wrap gap-1.5">${(cf.prepositions || []).map(p => `<span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border text-slate-700 dark:text-zinc-200">${escapeHtml(p)}</span>`).join('')}</div></div>
-        <div class="p-3 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border"><div class="text-[11px] font-bold text-slate-800 dark:text-zinc-100 mb-1.5">Паттерны кода / Заметки автора</div><div class="flex flex-wrap gap-1.5">${(cf.verbsAndPatterns || []).map(v => `<span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border text-slate-700 dark:text-zinc-200">${escapeHtml(v)}</span>`).join('')}</div></div>
+        <div class="p-3 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border"><div class="text-[11px] font-bold text-slate-800 dark:text-zinc-100 mb-1"><!--neo-i18n-->Анализ комментариев<!--/neo-i18n--></div><p class="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed"><!--neo-i18n-->${escapeHtml(cf.placement)}<!--/neo-i18n--></p></div>
+        <div class="p-3 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border"><div class="text-[11px] font-bold text-slate-800 dark:text-zinc-100 mb-1.5"><!--neo-i18n-->Предлоги и речевые связки<!--/neo-i18n--></div><div class="flex flex-wrap gap-1.5">${(cf.prepositions || []).map(p => `<span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border text-slate-700 dark:text-zinc-200">${escapeHtml(p)}</span>`).join('')}</div></div>
+        <div class="p-3 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border"><div class="text-[11px] font-bold text-slate-800 dark:text-zinc-100 mb-1.5"><!--neo-i18n-->Паттерны кода / Заметки автора<!--/neo-i18n--></div><div class="flex flex-wrap gap-1.5">${(cf.verbsAndPatterns || []).map(v => `<span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white dark:bg-obsidian-card border border-[#E2E8F0] dark:border-obsidian-border text-slate-700 dark:text-zinc-200">${escapeHtml(v)}</span>`).join('')}</div></div>
     `;
 
     document.getElementById('lexical-tags-container').innerHTML = report.lexicalMarkers.length
         ? report.lexicalMarkers.map(m => `<span title="${escapeHtml(m.category)}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-semibold ${m.kind === 'ai' ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30' : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'}">${escapeHtml(m.text)}</span>`).join('')
-        : `<span class="text-xs text-slate-400">Явных шаблонных маркеров не выделено.</span>`;
+        : `<span class="text-xs text-slate-400"><!--neo-i18n-->Явных шаблонных маркеров не выделено.<!--/neo-i18n--></span>`;
 
     renderDefenseQuestions(report.defenseQuestions);
 
@@ -65,11 +65,11 @@ function renderResults(report, engineLabel, usedCloud, piiMaskedCount) {
     document.getElementById('reverse-qa-container').innerHTML = report.reverseQA.map((qa, idx) => `
         <div class="rounded-xl border border-[#E2E8F0] dark:border-obsidian-border overflow-hidden grid grid-cols-1 lg:grid-cols-12">
             <div class="lg:col-span-5 p-4 bg-indigo-50/40 dark:bg-indigo-500/5 border-b lg:border-b-0 lg:border-r border-[#E2E8F0] dark:border-obsidian-border space-y-1.5">
-                <div class="flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">Промпт #${idx + 1}</span><span class="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-400">${escapeHtml(qa.confidence || '88%')}</span></div>
+                <div class="flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300"><!--neo-i18n-->Промпт #<!--/neo-i18n-->${idx + 1}</span><span class="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-400">${escapeHtml(qa.confidence || '88%')}</span></div>
                 <p class="text-xs sm:text-sm font-medium text-slate-800 dark:text-zinc-100 leading-relaxed">«${escapeHtml(qa.prompt)}»</p>
             </div>
             <div class="lg:col-span-7 p-4 bg-white dark:bg-obsidian-card space-y-1.5">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">Фрагмент из документа:</span>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500"><!--neo-i18n-->Фрагмент из документа:<!--/neo-i18n--></span>
                 <div class="p-3 rounded-lg bg-slate-50 dark:bg-obsidian-bg border border-[#E2E8F0] dark:border-obsidian-border text-xs text-slate-700 dark:text-zinc-300 ${isCodeMode ? 'font-mono whitespace-pre-wrap overflow-x-auto' : 'leading-relaxed'}">${escapeHtml(qa.excerpt)}</div>
             </div>
         </div>
@@ -83,15 +83,15 @@ function renderDefenseQuestions(questions) {
     document.getElementById('author-defense-container').innerHTML = (questions || []).map((q, idx) => `
         <div class="p-4 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30">Вопрос #${idx + 1}: ${escapeHtml(q.target)}</span>
-                <button data-on-click="toggle-spoiler" data-index="${idx}" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"><i data-lucide="eye" class="w-3.5 h-3.5"></i> Показать эталонный ответ</button>
+                <span class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30"><!--neo-i18n-->Вопрос #<!--/neo-i18n-->${idx + 1}: ${escapeHtml(q.target)}</span>
+                <button data-on-click="toggle-spoiler" data-index="${idx}" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"><i data-lucide="eye" class="w-3.5 h-3.5"></i><!--neo-i18n--> Показать эталонный ответ<!--/neo-i18n--></button>
             </div>
             <div class="p-2.5 rounded-lg bg-slate-900 dark:bg-obsidian-bg text-emerald-300 font-mono text-xs overflow-x-auto border border-zinc-800">${escapeHtml(q.snippet)}</div>
             <p class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-zinc-100 leading-relaxed">${escapeHtml(q.question)}</p>
-            <div id="defense-spoiler-${idx}" class="hidden p-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 text-xs text-indigo-950 dark:text-indigo-200 leading-relaxed"><strong>Эталонный ответ:</strong> ${escapeHtml(q.expectedAnswer)}</div>
+            <div id="defense-spoiler-${idx}" class="hidden p-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 text-xs text-indigo-950 dark:text-indigo-200 leading-relaxed"><strong><!--neo-i18n-->Эталонный ответ:<!--/neo-i18n--></strong> ${escapeHtml(q.expectedAnswer)}</div>
             <div class="flex flex-col sm:flex-row gap-2">
-                <input id="defense-input-${idx}" type="text" placeholder="Введите ответ автора для проверки понимания..." class="flex-1 px-3.5 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-xs text-slate-800 dark:text-zinc-100 outline-none focus:border-indigo-500">
-                <button data-on-click="check-author-answer" data-index="${idx}" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 transition">Проверить ответ</button>
+                <input id="defense-input-${idx}" type="text" placeholder="Введите ответ автора для проверки понимания..." data-neo-i18n-placeholder="" class="flex-1 px-3.5 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-xs text-slate-800 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                <button data-on-click="check-author-answer" data-index="${idx}" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 transition"><!--neo-i18n-->Проверить ответ<!--/neo-i18n--></button>
             </div>
             <div id="defense-feedback-${idx}" class="hidden"></div>
         </div>
@@ -121,7 +121,7 @@ function renderHighlightedSegments() {
     const filtered = state.lastReport.segments.filter(s => state.segmentFilter === 'all' || s.status === state.segmentFilter);
     const container = document.getElementById('highlighted-segments-container');
     if (!filtered.length) {
-        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 dark:text-zinc-500">Нет фрагментов для выбранного фильтра.</div>`;
+        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 dark:text-zinc-500"><!--neo-i18n-->Нет фрагментов для выбранного фильтра.<!--/neo-i18n--></div>`;
         return;
     }
     let runningLine = 1;
@@ -144,6 +144,6 @@ function renderHighlightedSegments() {
         const numberedContent = isCodeMode
             ? segLines.map((ln, lIdx) => `<div class="flex gap-3"><span class="select-none text-slate-400 dark:text-zinc-500 w-7 text-right shrink-0">${startLine + lIdx}</span><span class="flex-1 whitespace-pre-wrap break-words">${escapeHtml(ln) || ' '}</span></div>`).join('')
             : `<div class="whitespace-pre-line">${escapeHtml(seg.text)}</div>`;
-        return `<div data-on-click="toggle-segment-detail" data-index="${i}" title="Причина: ${escapeHtml(seg.reason)}" class="cursor-pointer p-4 rounded-xl border border-l-4 ${boxCls} space-y-2 transition hover:shadow-xs"><div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-black/5 dark:border-white/5"><div class="flex items-center gap-2"><span class="text-[11px] font-mono text-slate-500 dark:text-zinc-400">${isCodeMode ? `Строки ${startLine}–${endLine}` : `Блок #${i + 1}`}</span><span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${pillCls}">${label} • ${seg.score}%</span></div><span class="text-xs text-slate-600 dark:text-zinc-300">${escapeHtml(seg.reason)}</span></div><div class="text-xs sm:text-[13px] text-slate-900 dark:text-zinc-100 leading-relaxed ${isCodeMode ? 'font-mono overflow-x-auto' : ''}">${numberedContent}</div><div id="seg-detail-${i}" class="hidden pt-2 border-t border-black/5 dark:border-white/5 text-[11px] text-slate-600 dark:text-zinc-400"><strong>Детальный разбор оценки:</strong> Оценка признаков ИИ — <strong>${seg.score}%</strong> (${label.toLowerCase()}). Технические основания: ${escapeHtml(seg.reason)}.</div></div>`;
+        return `<div data-on-click="toggle-segment-detail" data-index="${i}" title="Причина: ${escapeHtml(seg.reason)}" data-neo-i18n-title="" class="cursor-pointer p-4 rounded-xl border border-l-4 ${boxCls} space-y-2 transition hover:shadow-xs"><div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-black/5 dark:border-white/5"><div class="flex items-center gap-2"><span class="text-[11px] font-mono text-slate-500 dark:text-zinc-400"><!--neo-i18n-->${isCodeMode ? `Строки ${startLine}–${endLine}` : `Блок #${i + 1}`}<!--/neo-i18n--></span><span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${pillCls}"><!--neo-i18n-->${label}<!--/neo-i18n--> • ${seg.score}%</span></div><span class="text-xs text-slate-600 dark:text-zinc-300">${escapeHtml(seg.reason)}</span></div><div class="text-xs sm:text-[13px] text-slate-900 dark:text-zinc-100 leading-relaxed ${isCodeMode ? 'font-mono overflow-x-auto' : ''}">${numberedContent}</div><div id="seg-detail-${i}" class="hidden pt-2 border-t border-black/5 dark:border-white/5 text-[11px] text-slate-600 dark:text-zinc-400"><strong><!--neo-i18n-->Детальный разбор оценки:<!--/neo-i18n--></strong> <!--neo-i18n-->Оценка признаков ИИ — <!--/neo-i18n--><strong>${seg.score}%</strong> (${label.toLowerCase()}). <!--neo-i18n-->Технические основания: <!--/neo-i18n-->${escapeHtml(seg.reason)}.</div></div>`;
     }).join('');
 }

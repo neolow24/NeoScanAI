@@ -51,7 +51,7 @@ function clearTaskFiles() { draftTaskFiles = []; renderTaskFileDraft(); }
 function renderTaskFileDraft() {
     const list = document.getElementById('room-task-files-list');
     if (!list) return;
-    list.innerHTML = draftTaskFiles.map((file,index) => `<div class="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-obsidian-border p-2"><i data-lucide="file-text" class="w-4 h-4 shrink-0 text-indigo-500"></i><div class="min-w-0 flex-1"><div class="text-xs font-medium truncate">${escapeHtml(file.name)}</div><div class="text-[10px] text-slate-500">${formatBytes(file.size)}</div></div><button type="button" data-on-click="remove-task-file" data-index="${index}" aria-label="Удалить вложение" class="p-2 text-slate-500 hover:text-rose-500" ${assignmentUploadPending?'disabled':''}><i data-lucide="x" class="w-4 h-4"></i></button></div>`).join('');
+    list.innerHTML = draftTaskFiles.map((file,index) => `<div class="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-obsidian-border p-2"><i data-lucide="file-text" class="w-4 h-4 shrink-0 text-indigo-500"></i><div class="min-w-0 flex-1"><div class="text-xs font-medium truncate">${escapeHtml(file.name)}</div><div class="text-[10px] text-slate-500">${formatBytes(file.size)}</div></div><button type="button" data-on-click="remove-task-file" data-index="${index}" aria-label="Удалить вложение" data-neo-i18n-aria-label="" class="p-2 text-slate-500 hover:text-rose-500" ${assignmentUploadPending?'disabled':''}><i data-lucide="x" class="w-4 h-4"></i></button></div>`).join('');
     document.getElementById('room-task-file-count').textContent = `${draftTaskFiles.length}/${TASK_FILE_LIMIT}`;
     document.getElementById('room-create-files').disabled = assignmentUploadPending;
     document.getElementById('room-add-files-btn').disabled = assignmentUploadPending;
@@ -88,7 +88,7 @@ function roomTaskFiles(room) {
 function canPreviewTaskFile(f) { return [TASK_FILE_TYPES.pdf,TASK_FILE_TYPES.txt,TASK_FILE_TYPES.docx,TASK_FILE_TYPES.xlsx,TASK_FILE_TYPES.jpg,TASK_FILE_TYPES.png,TASK_FILE_TYPES.webp].includes(f.mime); }
 function taskFileRows(room, scope) {
     const files = roomTaskFiles(room);
-    return files.map((f,index) => `<div class="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 dark:border-obsidian-border px-2 py-2 bg-white dark:bg-obsidian-bg"><i data-lucide="file-text" class="w-4 h-4 text-indigo-500 shrink-0"></i><span class="flex-1 min-w-0 break-all text-xs">${escapeHtml(f.name)} <span class="text-[10px] text-slate-500">(${formatBytes(Number(f.size)||0)})</span></span>${canPreviewTaskFile(f)?`<button type="button" data-on-click="preview-task-file" data-scope="${scope}" data-room-id="${escapeHtml(room.id)}" data-index="${index}" class="px-2 py-1 rounded-lg border text-xs text-indigo-600 dark:text-indigo-300">Просмотр</button>`:''}${taskDownloadAllowed(room,scope)?`<button type="button" data-on-click="download-task-file" data-scope="${scope}" data-room-id="${escapeHtml(room.id)}" data-index="${index}" class="px-2 py-1 rounded-lg border text-xs">Скачать</button>`:'<span class="text-[10px] text-slate-500">'+(canPreviewTaskFile(f)?'':'Только до старта')+'</span>'}</div>`).join('');
+    return files.map((f,index) => `<div class="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 dark:border-obsidian-border px-2 py-2 bg-white dark:bg-obsidian-bg"><i data-lucide="file-text" class="w-4 h-4 text-indigo-500 shrink-0"></i><span class="flex-1 min-w-0 break-all text-xs">${escapeHtml(f.name)} <span class="text-[10px] text-slate-500">(${formatBytes(Number(f.size)||0)})</span></span>${canPreviewTaskFile(f)?`<button type="button" data-on-click="preview-task-file" data-scope="${scope}" data-room-id="${escapeHtml(room.id)}" data-index="${index}" class="px-2 py-1 rounded-lg border text-xs text-indigo-600 dark:text-indigo-300"><!--neo-i18n-->Просмотр<!--/neo-i18n--></button>`:''}${taskDownloadAllowed(room,scope)?`<button type="button" data-on-click="download-task-file" data-scope="${scope}" data-room-id="${escapeHtml(room.id)}" data-index="${index}" class="px-2 py-1 rounded-lg border text-xs"><!--neo-i18n-->Скачать<!--/neo-i18n--></button>`:'<span class="text-[10px] text-slate-500">'+(canPreviewTaskFile(f)?'':'<!--neo-i18n-->Только до старта<!--/neo-i18n-->')+'</span>'}</div>`).join('');
 }
 function resolveTaskFile(scope, roomId, index) {
     if (!currentUser || !Number.isInteger(index) || index < 0) return null;
@@ -179,16 +179,16 @@ function renderAssignmentWord(bytes,content,dialog,stillCurrent) {
     return new Promise((resolve,reject)=>{
         const frame=document.createElement('iframe');
         frame.className='assignment-word-frame';
-        frame.title='Просмотр документа Word';
+        (globalThis.NeoI18n?.writeAttr ? globalThis.NeoI18n.writeAttr(frame, "title", 'Просмотр документа Word') : frame.title='Просмотр документа Word');
         frame.setAttribute('sandbox','allow-scripts');
         frame.referrerPolicy='no-referrer';
         const status=document.createElement('p');
         status.className='assignment-preview-status';
-        status.textContent='Открываем документ…';
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(status, 'Открываем документ…') : status.textContent='Открываем документ…');
         let done=false, sent=false;
         let timer;
         const cleanup=()=>{window.removeEventListener('message',onMessage);clearTimeout(timer);if(taskDocumentCancel===cancel)taskDocumentCancel=null;};
-        const finish=(error)=>{if(done)return;done=true;cleanup();if(error){frame.remove();status.textContent='Не удалось открыть Word. Попросите преподавателя предоставить PDF.';reject(error);}else resolve();};
+        const finish=(error)=>{if(done)return;done=true;cleanup();if(error){frame.remove();(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(status, 'Не удалось открыть Word. Попросите преподавателя предоставить PDF.') : status.textContent='Не удалось открыть Word. Попросите преподавателя предоставить PDF.');reject(error);}else resolve();};
         const cancel=()=>finish();
         const onMessage=(event)=>{
             if(event.source!==frame.contentWindow || event.origin!=='null' || !event.data || !stillCurrent())return;
@@ -196,8 +196,8 @@ function renderAssignmentWord(bytes,content,dialog,stillCurrent) {
                 sent=true;
                 clearTimeout(timer);
                 timer=setTimeout(()=>finish(Error('Время отображения Word истекло')),20000);
-                status.textContent='Отображаем страницы документа…';
-                try { frame.contentWindow.postMessage({type:'neoscan-document-render',bytes},'*'); } catch(error) {finish(error);}
+                (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(status, 'Отображаем страницы документа…') : status.textContent='Отображаем страницы документа…');
+                try { frame.contentWindow.postMessage({type:'neoscan-document-render',bytes,language:globalThis.NeoI18n?.language||'ru'},'*'); } catch(error) {finish(error);}
             } else if(event.data.type==='neoscan-document-rendered' && sent) {
                 status.remove();finish();
             } else if(event.data.type==='neoscan-document-error') {
@@ -207,7 +207,7 @@ function renderAssignmentWord(bytes,content,dialog,stillCurrent) {
         timer=setTimeout(()=>finish(Error('Просмотрщик Word не запустился')),7000);
         taskDocumentCancel=cancel;
         window.addEventListener('message',onMessage);
-        frame.src='assets/assignment-document.html?v=2';
+        frame.src='assets/assignment-document.html?v=3&lang='+encodeURIComponent(globalThis.NeoI18n?.language||'ru');
         content.append(status,frame);
         dialog.showModal();
     });
@@ -216,10 +216,10 @@ function renderAssignmentWord(bytes,content,dialog,stillCurrent) {
 // Fallback is rendered only from an inert HTML template with an explicit tag whitelist.
 // No source attributes, links, styles or remote images are copied to the page.
 async function renderAssignmentWordFallback(bytes,content,dialog,stillCurrent) {
-    const status=document.createElement('p');status.className='assignment-preview-status';status.textContent='Открываем совместимый просмотр Word…';
+    const status=document.createElement('p');status.className='assignment-preview-status';(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(status, 'Открываем совместимый просмотр Word…') : status.textContent='Открываем совместимый просмотр Word…');
     content.replaceChildren(status);
     if(!dialog.open)dialog.showModal();
-    if(!window.mammoth?.convertToHtml){status.textContent='Не удалось открыть Word. Попросите преподавателя предоставить PDF.';return;}
+    if(!window.mammoth?.convertToHtml){(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(status, 'Не удалось открыть Word. Попросите преподавателя предоставить PDF.') : status.textContent='Не удалось открыть Word. Попросите преподавателя предоставить PDF.');return;}
     const timeout=new Promise((_,reject)=>{const id=setTimeout(()=>reject(Error('Word timeout')),10000);status._cancelTimer=()=>clearTimeout(id);});
     try {
         const result=await Promise.race([window.mammoth.convertToHtml({arrayBuffer:bytes},{includeEmbeddedStyleMap:false,externalFileAccess:false}),timeout]);
@@ -248,9 +248,9 @@ async function renderAssignmentWordFallback(bytes,content,dialog,stillCurrent) {
             for(const child of node.childNodes)copy(child,next,depth+1);
         }
         for(const child of template.content.childNodes)copy(child,page);
-        status.textContent='Совместимый просмотр: оформление может немного отличаться от оригинала.';
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(status, 'Совместимый просмотр: оформление может немного отличаться от оригинала.') : status.textContent='Совместимый просмотр: оформление может немного отличаться от оригинала.');
         content.replaceChildren(status,page);
-    } catch {if(stillCurrent())status.textContent='Не удалось открыть Word. Попросите преподавателя предоставить PDF.';}
+    } catch {if(stillCurrent())(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(status, 'Не удалось открыть Word. Попросите преподавателя предоставить PDF.') : status.textContent='Не удалось открыть Word. Попросите преподавателя предоставить PDF.');}
     finally {status._cancelTimer?.();}
 }
 
@@ -258,8 +258,8 @@ function renderAssignmentWorkbook(book,content) {
     const names=book.SheetNames.slice(0,10);
     const shell=document.createElement('div');shell.className='assignment-sheet-shell';
     const bar=document.createElement('div');bar.className='assignment-sheet-bar';
-    const label=document.createElement('strong');label.textContent='Книга Excel';
-    const note=document.createElement('span');note.textContent='Просмотр: до 10 листов, 200 строк и 30 столбцов';
+    const label=document.createElement('strong');(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(label, 'Книга Excel') : label.textContent='Книга Excel');
+    const note=document.createElement('span');(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(note, 'Просмотр: до 10 листов, 200 строк и 30 столбцов') : note.textContent='Просмотр: до 10 листов, 200 строк и 30 столбцов');
     bar.append(label,note);
     const tabs=document.createElement('div');tabs.className='assignment-sheet-tabs';
     const scroller=document.createElement('div');scroller.className='assignment-sheet-scroll';
@@ -267,7 +267,7 @@ function renderAssignmentWorkbook(book,content) {
         const sheet=book.Sheets[name];
         scroller.replaceChildren();
         for(const button of tabs.children)button.setAttribute('aria-pressed',String(button.textContent===name));
-        if(!sheet?.['!ref']){const p=document.createElement('p');p.textContent='Пустой лист';scroller.appendChild(p);return;}
+        if(!sheet?.['!ref']){const p=document.createElement('p');(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(p, 'Пустой лист') : p.textContent='Пустой лист');scroller.appendChild(p);return;}
         const range=window.XLSX.utils.decode_range(sheet['!ref']);
         range.e.r=Math.min(range.e.r,range.s.r+199);
         range.e.c=Math.min(range.e.c,range.s.c+29);

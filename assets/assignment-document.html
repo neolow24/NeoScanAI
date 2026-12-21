@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-rMfkFFWoB2W1/Zx+4bgHim0WC7vKRVrq6FTeZclH1Z4=' 'sha256-xKEzxloRJ5njWxQ8Vy3/+ekjo785tf07B6BqoPj1MMI=' 'sha256-2ivRiVD5tJ+Sx7OS5r7Qg558TIzVEwKUh7/wq04WBBc='; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-rMfkFFWoB2W1/Zx+4bgHim0WC7vKRVrq6FTeZclH1Z4=' 'sha256-xKEzxloRJ5njWxQ8Vy3/+ekjo785tf07B6BqoPj1MMI=' 'sha256-RPVaW1HT5vRBOWghzUN2humm+WXWVLb+DTOEWGTN2k8='; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Просмотр Word</title>
 <style>
 html,body{margin:0;min-height:100%;background:#dfe3e8;color:#202124}
@@ -43,9 +43,23 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const parentOrigin=new URL(location.href).origin;
     const root=document.getElementById('word-document');
     const status=document.getElementById('word-status');
-    let started=false, readyTimer=null;
+    let started=false, readyTimer=null, failed=false;
+    const translations={
+        ru:['Просмотр Word','Загрузка документа…','Не удалось открыть Word. Попросите преподавателя предоставить PDF.'],
+        kk:['Word қарау','Құжат жүктелуде…','Word ашылмады. Оқытушыдан PDF сұраңыз.'],
+        en:['Word preview','Loading document…','Could not open Word. Ask your teacher for a PDF.']
+    };
+    let locale='ru';
+    function setLocale(value){
+        if(!Object.hasOwn(translations,value))return;
+        locale=value;
+        document.documentElement.lang=locale;
+        document.title=translations[locale][0];
+        status.textContent=translations[locale][failed?2:1];
+    }
+    setLocale(new URL(location.href).searchParams.get('lang')||'ru');
     const send=type=>window.parent.postMessage({type},parentOrigin);
-    const fail=()=>{status.textContent='Не удалось открыть Word. Попросите преподавателя предоставить PDF.';send('neoscan-document-error');};
+    const fail=()=>{failed=true;setLocale(locale);send('neoscan-document-error');};
     document.addEventListener('click',event=>{if(event.target.closest?.('a'))event.preventDefault();},true);
     document.addEventListener('submit',event=>event.preventDefault(),true);
     function fitPages() {
@@ -56,7 +70,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     }
     window.addEventListener('resize',fitPages);
     window.addEventListener('message',async event=>{
-        if(event.source!==window.parent || event.origin!==parentOrigin || event.data?.type!=='neoscan-document-render' || started)return;
+        if(event.source!==window.parent || event.origin!==parentOrigin)return;
+        if(event.data?.type==='neoscan-document-language'){setLocale(event.data.language);return;}
+        if(event.data?.type!=='neoscan-document-render' || started)return;
+        setLocale(event.data.language||locale);
         started=true;
         clearInterval(readyTimer);
         const bytes=event.data.bytes;

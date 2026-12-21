@@ -18,6 +18,7 @@ function showToast(msg, type = 'info') {
     };
     el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs font-medium flex items-center justify-between gap-3 ${styles[type] || styles.info}`;
     el.innerHTML = `<span>${escapeHtml(msg)}</span><button data-on-click="dismiss-toast" class="opacity-60 hover:opacity-100">✕</button>`;
+    if (globalThis.NeoI18n?.writeText) globalThis.NeoI18n.writeText(el.firstElementChild, msg);
     container.appendChild(el);
     setTimeout(() => el.remove(), 4200);
 }

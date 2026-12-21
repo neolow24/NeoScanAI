@@ -92,7 +92,7 @@ async function processImageOCR(file, name,{libraryIntent=beginLibraryIntent(),au
     thumb.src = previewUrl;
     thumb.dataset.prevObjectUrl = previewUrl;
 
-    statusLbl.textContent = 'Сжатие и подготовка изображения...';
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(statusLbl, 'Сжатие и подготовка изображения...') : statusLbl.textContent = 'Сжатие и подготовка изображения...');
     pctLbl.textContent = '10%';
     bar.style.width = '10%';
 
@@ -109,7 +109,7 @@ async function processImageOCR(file, name,{libraryIntent=beginLibraryIntent(),au
         // 1. Режим «Свой API-ключ» (0 кредитов платформы)
         if (state.config.mode === 'custom' && state.config.apiKey && state.config.endpoint) {
             try {
-                statusLbl.textContent = `Распознавание через Vision API (${state.config.model || 'custom'})...`;
+                (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(statusLbl, `Распознавание через Vision API (${state.config.model || 'custom'})...`) : statusLbl.textContent = `Распознавание через Vision API (${state.config.model || 'custom'})...`);
                 pctLbl.textContent = '45%';
                 bar.style.width = '45%';
                 extracted = await extractTextWithVisionAPI(file,snap,requireIntent);
@@ -135,7 +135,7 @@ async function processImageOCR(file, name,{libraryIntent=beginLibraryIntent(),au
                 showToast('Недостаточно кредитов для Cloud Vision OCR (нужно 1 кред.). Используем локальный Tesseract.js.', 'warning');
             } else {
                 try {
-                    statusLbl.textContent = 'Распознавание рукописи и текста (Cloud Vision • -1 кред.)...';
+                    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(statusLbl, 'Распознавание рукописи и текста (Cloud Vision • -1 кред.)...') : statusLbl.textContent = 'Распознавание рукописи и текста (Cloud Vision • -1 кред.)...');
                     pctLbl.textContent = '45%';
                     bar.style.width = '45%';
                     extracted = await extractTextWithCloudVision(file,snap,requireIntent);
@@ -154,7 +154,7 @@ async function processImageOCR(file, name,{libraryIntent=beginLibraryIntent(),au
             if (!window.Tesseract) {
                 throw new Error('Библиотека локального OCR (Tesseract.js) не загружена.');
             }
-            statusLbl.textContent = 'Локальный OCR (загрузка Tesseract rus+eng)...';
+            (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(statusLbl, 'Локальный OCR (загрузка Tesseract rus+eng)...') : statusLbl.textContent = 'Локальный OCR (загрузка Tesseract rus+eng)...');
             pctLbl.textContent = '20%';
             bar.style.width = '20%';
 
@@ -167,7 +167,7 @@ async function processImageOCR(file, name,{libraryIntent=beginLibraryIntent(),au
                 logger: m => {
                     if (valid() && m.status === 'recognizing text') {
                         const pct = Math.max(20, Math.round((m.progress || 0) * 100));
-                        statusLbl.textContent = 'Локальный OCR (Tesseract rus+eng)...';
+                        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(statusLbl, 'Локальный OCR (Tesseract rus+eng)...') : statusLbl.textContent = 'Локальный OCR (Tesseract rus+eng)...');
                         pctLbl.textContent = `${pct}%`;
                         bar.style.width = `${pct}%`;
                     }
@@ -184,7 +184,7 @@ async function processImageOCR(file, name,{libraryIntent=beginLibraryIntent(),au
 
         pctLbl.textContent = '100%';
         bar.style.width = '100%';
-        statusLbl.textContent = `Готово (${usedVisionEngine})! Перенос в редактор...`;
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(statusLbl, `Готово (${usedVisionEngine})! Перенос в редактор...`) : statusLbl.textContent = `Готово (${usedVisionEngine})! Перенос в редактор...`);
 
         const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
         const newItem = {
@@ -219,7 +219,7 @@ async function processImageOCR(file, name,{libraryIntent=beginLibraryIntent(),au
     } catch (err) {
         if(!valid())return;
         const errMsg = formatOcrError(err);
-        statusLbl.textContent = 'Ошибка OCR: ' + errMsg;
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(statusLbl, 'Ошибка OCR: ' + errMsg) : statusLbl.textContent = 'Ошибка OCR: ' + errMsg);
         pctLbl.textContent = '0%';
         bar.style.width = '0%';
         showToast('Ошибка OCR: ' + errMsg, 'warning');

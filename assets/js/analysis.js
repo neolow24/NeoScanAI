@@ -23,7 +23,7 @@ function checkAuthorAnswer(idx) {
     // Local keyword matching cannot establish semantic correctness or authorship.
     box.classList.remove('hidden');
     box.className = 'mt-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-xs text-amber-800 dark:text-amber-200';
-    box.textContent = 'Требуется проверка преподавателем. Локальный движок не может надежно оценить смысл ответа. Откройте эталон и сопоставьте ответ с исходным кодом.';
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(box, 'Требуется проверка преподавателем. Локальный движок не может надежно оценить смысл ответа. Откройте эталон и сопоставьте ответ с исходным кодом.') : box.textContent = 'Требуется проверка преподавателем. Локальный движок не может надежно оценить смысл ответа. Откройте эталон и сопоставьте ответ с исходным кодом.');
 
 }
 
@@ -179,7 +179,7 @@ async function runAnalysis(mode = state.config.mode) {
         try {
             let payloadText = rawText;
             if (state.config.maskPii) { const res = maskSensitiveData(rawText); payloadText = res.text; piiMaskedCount = res.maskedCount; }
-            document.getElementById('loading-title').textContent = cloudModes[effectiveMode] ? `Подключение к ${cloud.name}…` : `Запрос к вашему API (${state.config.model})...`;
+            (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('loading-title'), cloudModes[effectiveMode] ? `Подключение к ${cloud.name}…` : `Запрос к вашему API (${state.config.model})...`) : document.getElementById('loading-title').textContent = cloudModes[effectiveMode] ? `Подключение к ${cloud.name}…` : `Запрос к вашему API (${state.config.model})...`);
             bar.style.width = '65%';
 
             const { _serverCredits, _billingUserId, ...llmJson } = await fetchCloudAnalysis(payloadText,effectiveMode,snap,docSnap);
@@ -208,7 +208,7 @@ async function runAnalysis(mode = state.config.mode) {
             engineLabel = isAuto ? 'NeoScan Lite (резерв NeoScan Plus)' : 'NeoScan Lite (резерв)';
         }
     } else {
-        document.getElementById('loading-title').textContent = 'Стилометрический анализ NeoScan Lite...';
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('loading-title'), 'Стилометрический анализ NeoScan Lite...') : document.getElementById('loading-title').textContent = 'Стилометрический анализ NeoScan Lite...');
         await new Promise(r => setTimeout(r, 220));
         if (state.analysisRun !== run) return;
         bar.style.width = '90%';

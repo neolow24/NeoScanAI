@@ -4,9 +4,23 @@
     const parentOrigin=new URL(location.href).origin;
     const root=document.getElementById('word-document');
     const status=document.getElementById('word-status');
-    let started=false, readyTimer=null;
+    let started=false, readyTimer=null, failed=false;
+    const translations={
+        ru:['Просмотр Word','Загрузка документа…','Не удалось открыть Word. Попросите преподавателя предоставить PDF.'],
+        kk:['Word қарау','Құжат жүктелуде…','Word ашылмады. Оқытушыдан PDF сұраңыз.'],
+        en:['Word preview','Loading document…','Could not open Word. Ask your teacher for a PDF.']
+    };
+    let locale='ru';
+    function setLocale(value){
+        if(!Object.hasOwn(translations,value))return;
+        locale=value;
+        document.documentElement.lang=locale;
+        document.title=translations[locale][0];
+        status.textContent=translations[locale][failed?2:1];
+    }
+    setLocale(new URL(location.href).searchParams.get('lang')||'ru');
     const send=type=>window.parent.postMessage({type},parentOrigin);
-    const fail=()=>{status.textContent='Не удалось открыть Word. Попросите преподавателя предоставить PDF.';send('neoscan-document-error');};
+    const fail=()=>{failed=true;setLocale(locale);send('neoscan-document-error');};
     document.addEventListener('click',event=>{if(event.target.closest?.('a'))event.preventDefault();},true);
     document.addEventListener('submit',event=>event.preventDefault(),true);
     function fitPages() {
@@ -17,7 +31,10 @@
     }
     window.addEventListener('resize',fitPages);
     window.addEventListener('message',async event=>{
-        if(event.source!==window.parent || event.origin!==parentOrigin || event.data?.type!=='neoscan-document-render' || started)return;
+        if(event.source!==window.parent || event.origin!==parentOrigin)return;
+        if(event.data?.type==='neoscan-document-language'){setLocale(event.data.language);return;}
+        if(event.data?.type!=='neoscan-document-render' || started)return;
+        setLocale(event.data.language||locale);
         started=true;
         clearInterval(readyTimer);
         const bytes=event.data.bytes;

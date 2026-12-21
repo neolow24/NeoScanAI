@@ -231,8 +231,8 @@ function clearRecoveryIntent(){
     recoveryIntent=null;isPasswordRecoveryFlow=false;recoveryRequestGeneration++;
     if(typeof pendingRecoverySession!=='undefined')pendingRecoverySession=null;
     for(const id of ['recovery-new-pass','recovery-confirm-pass','cab-new-pass']){const el=document.getElementById(id);if(el)el.value='';}
-    const hint=document.getElementById('recovery-email-hint');if(hint)hint.textContent='';
-    const btn=document.getElementById('recovery-submit-btn');if(btn){btn.disabled=false;btn.textContent='Сохранить новый пароль';}
+    const hint=document.getElementById('recovery-email-hint');if(hint)(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(hint, '') : hint.textContent='');
+    const btn=document.getElementById('recovery-submit-btn');if(btn){btn.disabled=false;(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(btn, 'Сохранить новый пароль') : btn.textContent='Сохранить новый пароль');}
     if(active)document.getElementById('auth-modal')?.classList?.add('hidden');
 }
 function clearPrivilegedAccess({admin=true,owner=true,teacher=false}={}){
@@ -274,9 +274,11 @@ function openPasswordRecoveryModal() {
     switchAuthView('recovery');
     const hint = document.getElementById('recovery-email-hint');
     if (hint) {
-        hint.textContent = currentUser?.email
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(hint, currentUser?.email
             ? `Ссылка подтверждена для ${currentUser.email}. Придумайте новый пароль.`
-            : 'Ссылка подтверждена. Придумайте и сохраните новый пароль для вашего аккаунта.';
+            : 'Ссылка подтверждена. Придумайте и сохраните новый пароль для вашего аккаунта.') : hint.textContent = currentUser?.email
+            ? `Ссылка подтверждена для ${currentUser.email}. Придумайте новый пароль.`
+            : 'Ссылка подтверждена. Придумайте и сохраните новый пароль для вашего аккаунта.');
     }
     const newPassEl = document.getElementById('recovery-new-pass');
     const confPassEl = document.getElementById('recovery-confirm-pass');
@@ -422,16 +424,16 @@ function updateCreditsUI() {
 
     if (currentUser) {
         const credits = typeof currentProfile?.credits === 'number' ? currentProfile.credits : 0;
-        if (badgeText) badgeText.textContent = `⚡ ${credits} кред.`;
+        if (badgeText) (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(badgeText, `⚡ ${credits} кред.`) : badgeText.textContent = `⚡ ${credits} кред.`);
         if (badge) {
-            badge.title = 'Ваш баланс кредитов. Нажмите, чтобы открыть кабинет.';
+            (globalThis.NeoI18n?.writeAttr ? globalThis.NeoI18n.writeAttr(badge, "title", 'Ваш баланс кредитов. Нажмите, чтобы открыть кабинет.') : badge.title = 'Ваш баланс кредитов. Нажмите, чтобы открыть кабинет.');
             badge.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:text-amber-300 dark:border-amber-500/30 transition';
         }
         if (cabCount) cabCount.textContent = credits;
     } else {
-        if (badgeText) badgeText.textContent = 'Гость (0 кред.)';
+        if (badgeText) (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(badgeText, 'Гость (0 кред.)') : badgeText.textContent = 'Гость (0 кред.)');
         if (badge) {
-            badge.title = 'Создайте аккаунт и получите 50 бесплатных кредитов';
+            (globalThis.NeoI18n?.writeAttr ? globalThis.NeoI18n.writeAttr(badge, "title", 'Создайте аккаунт и получите 50 бесплатных кредитов') : badge.title = 'Создайте аккаунт и получите 50 бесплатных кредитов');
             badge.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 text-slate-600 border border-[#E2E8F0] dark:bg-obsidian-card dark:hover:bg-obsidian-panel dark:text-zinc-400 dark:border-obsidian-border transition';
         }
     }
@@ -441,7 +443,7 @@ function updateAuthHeaderUI() {
     const btn = document.getElementById('header-auth-btn');
     const label = document.getElementById('header-auth-label');
     if (!btn || !label) return;
-    btn.title = 'Личный кабинет';
+    (globalThis.NeoI18n?.writeAttr ? globalThis.NeoI18n.writeAttr(btn, "title", 'Личный кабинет') : btn.title = 'Личный кабинет');
     updateCabinetAccess();
 
     if (currentUser) {
@@ -449,7 +451,7 @@ function updateAuthHeaderUI() {
         label.textContent = name;
         btn.className = 'flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-[#E2E8F0] shadow-2xs dark:bg-obsidian-card dark:text-zinc-200 dark:border-obsidian-border dark:hover:bg-obsidian-panel transition';
     } else {
-        label.textContent = 'Войти';
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(label, 'Войти') : label.textContent = 'Войти');
         btn.className = 'flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-2xs transition';
     }
 }
@@ -513,7 +515,7 @@ async function openAccountEntry(sectionId = 'cab-profile-section') {
     const cabinet = document.getElementById('cabinet-modal');
     document.getElementById('cab-avatar').textContent = name[0].toUpperCase();
     document.getElementById('cab-name').textContent = name;
-    document.getElementById('cab-meta').textContent = `${currentUser.email} • ${role}`;
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('cab-meta'), `${currentUser.email} • ${role}`) : document.getElementById('cab-meta').textContent = `${currentUser.email} • ${role}`);
     updateCreditsUI();
     updateCabinetAccess();
     renderCabinetSection(sectionId);
@@ -546,7 +548,7 @@ function switchAuthView(view) {
         forgot: 'Восстановление пароля',
         recovery: 'Смена пароля'
     };
-    document.getElementById('auth-modal-title').textContent = titles[view] || 'NeoScanAI';
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('auth-modal-title'), titles[view] || 'NeoScanAI') : document.getElementById('auth-modal-title').textContent = titles[view] || 'NeoScanAI');
 
     const activeCls = 'py-1.5 rounded-lg font-semibold bg-white dark:bg-obsidian-card text-slate-900 dark:text-zinc-100 shadow-2xs transition';
     const idleCls = 'py-1.5 rounded-lg font-semibold text-slate-500 dark:text-zinc-400 transition';
@@ -628,7 +630,7 @@ async function handleRecoveryPasswordSubmit(e) {
 
     if (btn) {
         btn.disabled = true;
-        btn.textContent = 'Сохранение...';
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(btn, 'Сохранение...') : btn.textContent = 'Сохранение...');
     }
     try {
         const {data:authData,error:authError}=await sb.auth.getSession();
@@ -644,7 +646,7 @@ async function handleRecoveryPasswordSubmit(e) {
         showToast('Новый пароль успешно сохранен! Вы вошли в аккаунт.', 'success');
     } catch(error){if(stillCurrent())showToast('Не удалось сменить пароль. Повторите попытку.','warning');}
     finally {
-        if(btn&&request===recoveryRequestGeneration){btn.disabled=false;btn.textContent='Сохранить новый пароль';}
+        if(btn&&request===recoveryRequestGeneration){btn.disabled=false;(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(btn, 'Сохранить новый пароль') : btn.textContent='Сохранить новый пароль');}
     }
 }
 
@@ -674,7 +676,7 @@ async function handleSwitchAccount() {
     if (typeof classroomState !== 'undefined' && classroomState.examLocked && !classroomState.examFinished) {
         return showToast('Сначала завершите экзамен', 'warning');
     }
-    if (!confirm('Перейти в другой аккаунт? Сохраните несохранённую работу перед выходом.')) return;
+    if (!confirm((globalThis.NeoI18n?.t ? globalThis.NeoI18n.t('Перейти в другой аккаунт? Сохраните несохранённую работу перед выходом.') : 'Перейти в другой аккаунт? Сохраните несохранённую работу перед выходом.'))) return;
     accountSwitchPending = true;
     cabinetGeneration++;accountSessionGeneration++;profileLoadGeneration++;clearWorkspaceData();clearRecoveryIntent();clearPrivilegedAccess({teacher:true});
     if(typeof resetStudentSessionUI==='function')resetStudentSessionUI();

@@ -137,13 +137,13 @@ async function loadTeacherRooms() {
 
     if (generation!==teacherListGeneration||!assignmentSnapshotCurrent(fileSnapshot) || currentProfile?.role !== "Преподаватель") return;
     if (error) {
-        listEl.innerHTML = `<div class="text-rose-600 text-[11px]">Ошибка загрузки: ${escapeHtml(error.message)}</div>`;
+        listEl.innerHTML = `<div class="text-rose-600 text-[11px]"><!--neo-i18n-->Ошибка загрузки: <!--/neo-i18n-->${escapeHtml(error.message)}</div>`;
         return;
     }
 
     classroomState.teacherRooms = data || [];
     if (!classroomState.teacherRooms.length) {
-        listEl.innerHTML = `<div class="text-[11px] text-slate-400 dark:text-zinc-500 py-2">Комнат пока нет. Создайте первую выше.</div>`;
+        listEl.innerHTML = `<div class="text-[11px] text-slate-400 dark:text-zinc-500 py-2"><!--neo-i18n-->Комнат пока нет. Создайте первую выше.<!--/neo-i18n--></div>`;
         return;
     }
 
@@ -158,18 +158,18 @@ async function loadTeacherRooms() {
             <div class="p-2.5 rounded-xl border ${activeCls} flex flex-wrap items-start justify-between gap-2">
                 <div class="min-w-0 cursor-pointer flex-1" data-on-click="load-room-submissions" data-room-id="${escapeHtml(r.id)}" data-room-title="${escapeHtml(r.title)}" data-room-code="${escapeHtml(r.room_code)}">
                     <div class="font-semibold text-slate-900 dark:text-zinc-100 truncate">${escapeHtml(r.title)}</div>
-                    <div class="text-[10px] text-slate-500 dark:text-zinc-400 font-mono">Код: <strong class="text-indigo-600 dark:text-indigo-400">${escapeHtml(r.room_code)}</strong> • ${Number(r.time_limit_minutes) || 3} мин • ${r.strict_exam ? 'Экзамен' : 'Учебная комната'}</div>
-                    ${taskPreview ? `<div class="mt-1.5 text-[11px] text-slate-600 dark:text-zinc-300 bg-slate-50 dark:bg-obsidian-panel/70 border border-slate-200/70 dark:border-obsidian-border rounded-lg px-2 py-1 leading-snug"><span class="font-semibold text-indigo-600 dark:text-indigo-400">Задание:</span> ${escapeHtml(taskPreview)}</div>` : ''}
-                    ${hasTaskImage ? `<div class="mt-1.5 flex items-center gap-2"><button type="button" data-on-click="open-teacher-room-photo" data-index="${idx}" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/30 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition"><i data-lucide="image" class="w-3 h-3"></i> Фото задания (просмотр)</button></div>` : ''}
+                    <div class="text-[10px] text-slate-500 dark:text-zinc-400 font-mono"><!--neo-i18n-->Код: <!--/neo-i18n--><strong class="text-indigo-600 dark:text-indigo-400">${escapeHtml(r.room_code)}</strong> • ${Number(r.time_limit_minutes) || 3} <!--neo-i18n-->мин •<!--/neo-i18n--> <!--neo-i18n-->${r.strict_exam ? 'Экзамен' : 'Учебная комната'}<!--/neo-i18n--></div>
+                    ${taskPreview ? `<div class="mt-1.5 text-[11px] text-slate-600 dark:text-zinc-300 bg-slate-50 dark:bg-obsidian-panel/70 border border-slate-200/70 dark:border-obsidian-border rounded-lg px-2 py-1 leading-snug"><span class="font-semibold text-indigo-600 dark:text-indigo-400"><!--neo-i18n-->Задание:<!--/neo-i18n--></span> ${escapeHtml(taskPreview)}</div>` : ''}
+                    ${hasTaskImage ? `<div class="mt-1.5 flex items-center gap-2"><button type="button" data-on-click="open-teacher-room-photo" data-index="${idx}" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/30 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition"><i data-lucide="image" class="w-3 h-3"></i><!--neo-i18n--> Фото задания (просмотр)<!--/neo-i18n--></button></div>` : ''}
                     ${roomTaskFiles(r).length ? `<div class="space-y-1.5 mt-2">${taskFileRows(r,"teacher")}</div>` : ""}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                    <button type="button" data-on-click="copy-room-link" data-room-code="${escapeHtml(r.room_code)}" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-obsidian-panel hover:bg-slate-200 dark:hover:bg-zinc-800 text-[11px] font-semibold text-slate-700 dark:text-zinc-200 flex items-center gap-1 transition" title="Копировать ссылку ?room=${escapeHtml(r.room_code)}">
-                        <i data-lucide="link" class="w-3 h-3"></i> Ссылка
-                    </button>
-                    <button type="button" data-on-click="archive-room" data-room-id="${escapeHtml(r.id)}" class="px-2 py-1 rounded-lg border text-[11px] text-rose-600">Удалить из истории</button>
-                    <button type="button" data-on-click="toggle-room" data-room-id="${escapeHtml(r.id)}" data-open="${r.is_open}" class="px-2 py-1 rounded-lg border text-[11px]">${r.is_open ? 'Закрыть' : 'Открыть'}</button>
-                    <button type="button" data-on-click="load-room-submissions" data-room-id="${escapeHtml(r.id)}" data-room-title="${escapeHtml(r.title)}" data-room-code="${escapeHtml(r.room_code)}" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold transition">Работы</button>
+                    <button type="button" data-on-click="copy-room-link" data-room-code="${escapeHtml(r.room_code)}" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-obsidian-panel hover:bg-slate-200 dark:hover:bg-zinc-800 text-[11px] font-semibold text-slate-700 dark:text-zinc-200 flex items-center gap-1 transition" title="Копировать ссылку ?room=${escapeHtml(r.room_code)}" data-neo-i18n-title="">
+                        <i data-lucide="link" class="w-3 h-3"></i><!--neo-i18n--> Ссылка
+                    <!--/neo-i18n--></button>
+                    <button type="button" data-on-click="archive-room" data-room-id="${escapeHtml(r.id)}" class="px-2 py-1 rounded-lg border text-[11px] text-rose-600"><!--neo-i18n-->Удалить из истории<!--/neo-i18n--></button>
+                    <button type="button" data-on-click="toggle-room" data-room-id="${escapeHtml(r.id)}" data-open="${r.is_open}" class="px-2 py-1 rounded-lg border text-[11px]"><!--neo-i18n-->${r.is_open ? 'Закрыть' : 'Открыть'}<!--/neo-i18n--></button>
+                    <button type="button" data-on-click="load-room-submissions" data-room-id="${escapeHtml(r.id)}" data-room-title="${escapeHtml(r.title)}" data-room-code="${escapeHtml(r.room_code)}" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold transition"><!--neo-i18n-->Работы<!--/neo-i18n--></button>
                 </div>
             </div>
         `;
@@ -179,7 +179,7 @@ async function loadTeacherRooms() {
 
 async function archiveRoom(id) {
     const snap=privilegedSnapshot();if(!teacherCurrent(snap))return;
-    if (!confirm('Убрать комнату из истории и закрыть вход? Сданные работы сохранятся в базе.')) return;
+    if (!confirm((globalThis.NeoI18n?.t ? globalThis.NeoI18n.t('Убрать комнату из истории и закрыть вход? Сданные работы сохранятся в базе.') : 'Убрать комнату из истории и закрыть вход? Сданные работы сохранятся в базе.'))) return;
     teacherListGeneration++;
     const { data, error } = await sb.rpc('archive_room', { p_room: id });
     if(!teacherCurrent(snap))return;
@@ -222,8 +222,8 @@ async function loadRoomSubmissions(roomId, title, code) {
     const panel = document.getElementById('teacher-submissions-panel');
     const tbody = document.getElementById('teacher-submissions-tbody');
     panel.classList.remove('hidden');
-    document.getElementById('teacher-submissions-title').textContent = `Работы: ${title} (${code})`;
-    tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-slate-400">Загрузка...</td></tr>`;
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('teacher-submissions-title'), `Работы: ${title} (${code})`) : document.getElementById('teacher-submissions-title').textContent = `Работы: ${title} (${code})`);
+    tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-slate-400"><!--neo-i18n-->Загрузка...<!--/neo-i18n--></td></tr>`;
 
     const { data, error } = await sb
         .from('submissions')
@@ -241,7 +241,7 @@ async function loadRoomSubmissions(roomId, title, code) {
     document.getElementById('teacher-submissions-count').textContent = classroomState.activeSubmissions.length;
 
     if (!classroomState.activeSubmissions.length) {
-        tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-slate-400">Сданных работ пока нет</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-slate-400"><!--neo-i18n-->Сданных работ пока нет<!--/neo-i18n--></td></tr>`;
         return;
     }
 
@@ -251,9 +251,9 @@ async function loadRoomSubmissions(roomId, title, code) {
             <tr>
                 <td class="py-2 px-2.5 font-medium text-slate-900 dark:text-zinc-100">${escapeHtml(s.student_name)}</td>
                 <td class="py-2 px-2 text-slate-600 dark:text-zinc-300">${escapeHtml(s.student_group || '—')}</td>
-                <td class="py-2 px-2">${status}</td>
+                <td class="py-2 px-2"><!--neo-i18n-->${status}<!--/neo-i18n--></td>
                 <td class="py-2 px-2.5 text-right">
-                    <button type="button" data-on-click="open-submission-details" data-index="${idx}" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 font-semibold transition">Работа и ответы</button>
+                    <button type="button" data-on-click="open-submission-details" data-index="${idx}" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 font-semibold transition"><!--neo-i18n-->Работа и ответы<!--/neo-i18n--></button>
                 </td>
             </tr>
         `;
@@ -475,7 +475,7 @@ function resetStudentSessionUI({ preserveRoomCodeInput = false } = {}) {
     studentRoomLookupGeneration++;studentStartOperation=null;studentSubmitOperation=null;studentLeaveOperation=null;classroomState.submitting=false;
     classroomState.roomAwaitingLoginCode = null;
     const checkRoomButton = document.getElementById('stu-check-room-btn');
-    if(checkRoomButton){checkRoomButton.disabled=false;checkRoomButton.textContent='Проверить код';}
+    if(checkRoomButton){checkRoomButton.disabled=false;(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(checkRoomButton, 'Проверить код') : checkRoomButton.textContent='Проверить код');}
 
     classroomState.studentRoom = null;
     classroomState.examSessionId = null;
@@ -532,13 +532,13 @@ function resetStudentSessionUI({ preserveRoomCodeInput = false } = {}) {
     const startBtn = document.getElementById('stu-start-defense-btn');
     if (startBtn) {
         startBtn.disabled = false;
-        startBtn.innerHTML = '<i data-lucide="play" class="w-4 h-4"></i><span>Перейти к защите (3 вопроса на время)</span>';
+        startBtn.innerHTML = "<i data-lucide=\"play\" class=\"w-4 h-4\"></i><span><!--neo-i18n-->Перейти к защите (3 вопроса на время)<!--/neo-i18n--></span>";
     }
 
     const submitFinalBtn = document.getElementById('stu-submit-final-btn');
     if (submitFinalBtn) {
         submitFinalBtn.disabled = false;
-        submitFinalBtn.innerHTML = '<i data-lucide="check-circle" class="w-4 h-4"></i><span>Отправить работу преподавателю</span>';
+        submitFinalBtn.innerHTML = "<i data-lucide=\"check-circle\" class=\"w-4 h-4\"></i><span><!--neo-i18n-->Отправить работу преподавателю<!--/neo-i18n--></span>";
     }
 
     document.getElementById('stu-step-1')?.classList.remove('hidden');
@@ -554,8 +554,8 @@ function resetStudentSessionUI({ preserveRoomCodeInput = false } = {}) {
 
     const titleEl = document.getElementById('stu-modal-title');
     const subtitleEl = document.getElementById('stu-modal-subtitle');
-    if (titleEl) titleEl.textContent = 'Сдача работы по коду комнаты';
-    if (subtitleEl) subtitleEl.textContent = 'Введите 10-символьный код от преподавателя';
+    if (titleEl) (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(titleEl, 'Сдача работы по коду комнаты') : titleEl.textContent = 'Сдача работы по коду комнаты');
+    if (subtitleEl) (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(subtitleEl, 'Введите 10-символьный код от преподавателя') : subtitleEl.textContent = 'Введите 10-символьный код от преподавателя');
     lucide.createIcons();
 }
 
@@ -591,11 +591,11 @@ function enterStudentFocusMode(prefillCode = '') {
 function exitStudentFocusMode() {
     if (classroomState.submitting) return;
     if (classroomState.examLocked && !classroomState.examFinished && classroomState.studentRoom?.strict_exam && !classroomState.examBypass) {
-        if (confirm('Выход из режима сдачи завершит экзамен как проваленный. Продолжить?')) void reportExamLeave();
+        if (confirm((globalThis.NeoI18n?.t ? globalThis.NeoI18n.t('Выход из режима сдачи завершит экзамен как проваленный. Продолжить?') : 'Выход из режима сдачи завершит экзамен как проваленный. Продолжить?'))) void reportExamLeave();
         return;
     }
     if (classroomState.examLocked && !classroomState.examFinished) {
-        const confirmed = confirm('Выйти из режима сдачи? Введённые ответы будут потеряны, а серверный таймер продолжит отсчёт.');
+        const confirmed = confirm((globalThis.NeoI18n?.t ? globalThis.NeoI18n.t('Выйти из режима сдачи? Введённые ответы будут потеряны, а серверный таймер продолжит отсчёт.') : 'Выйти из режима сдачи? Введённые ответы будут потеряны, а серверный таймер продолжит отсчёт.'));
         if (!confirmed) return;
     }
 
@@ -661,7 +661,7 @@ async function verifyStudentRoomCode() {
     resetStudentSessionUI({ preserveRoomCodeInput: true });
     const requestId=studentRoomLookupGeneration;
     const requestCurrent=()=> (typeof accountSwitchPending==='undefined'||!accountSwitchPending)&&requestId===studentRoomLookupGeneration && classroomState.inStudentMode && codeInput.value===code;
-    if(checkBtn){checkBtn.disabled=true;checkBtn.textContent='Проверка...';}
+    if(checkBtn){checkBtn.disabled=true;(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(checkBtn, 'Проверка...') : checkBtn.textContent='Проверка...');}
     try {
         // The editor can open a shared room before the DOMContentLoaded auth handler runs.
         if(typeof roomAuthReady!=='undefined')await roomLookupDeadline(roomAuthReady);
@@ -698,10 +698,10 @@ async function verifyStudentRoomCode() {
         if(data.strict_exam&&!accessToken)return showToast('Войдите заново для начала экзамена','warning');
         if (!lookupCurrent()) return;
         document.getElementById('stu-room-info').classList.remove('hidden');
-        document.getElementById('stu-room-info-text').textContent = `Комната: ${data.title}`;
-        document.getElementById('stu-room-time-text').textContent = `Таймер: ${data.time_limit_minutes || 3} мин`;
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('stu-room-info-text'), `Комната: ${data.title}`) : document.getElementById('stu-room-info-text').textContent = `Комната: ${data.title}`);
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('stu-room-time-text'), `Таймер: ${data.time_limit_minutes || 3} мин`) : document.getElementById('stu-room-time-text').textContent = `Таймер: ${data.time_limit_minutes || 3} мин`);
         document.getElementById('stu-modal-title').textContent = data.title;
-        document.getElementById('stu-modal-subtitle').textContent = `Код комнаты: ${data.room_code}`;
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('stu-modal-subtitle'), `Код комнаты: ${data.room_code}`) : document.getElementById('stu-modal-subtitle').textContent = `Код комнаты: ${data.room_code}`);
 
         classroomState.studentRoom = data;
         classroomState.examAccessToken = accessToken;
@@ -737,7 +737,7 @@ async function verifyStudentRoomCode() {
         if(requestCurrent())showToast(error?.message||'Ошибка проверки комнаты. Повторите попытку.', 'warning');
     } finally {
         // Button ownership is the request generation, not the auth generation.
-        if(checkBtn && requestId===studentRoomLookupGeneration){checkBtn.disabled=false;checkBtn.textContent='Проверить код';}
+        if(checkBtn && requestId===studentRoomLookupGeneration){checkBtn.disabled=false;(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(checkBtn, 'Проверить код') : checkBtn.textContent='Проверить код');}
     }
 }
 
@@ -752,9 +752,11 @@ function renderStudentExamPreparation() {
     document.getElementById('stu-task-files').innerHTML = taskFileRows(room,'student');
     const warning = document.getElementById('stu-task-files-warning');
     warning.classList.toggle('hidden', !(room.strict_exam && roomTaskFiles(room).length));
-    warning.textContent = preparing
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(warning, preparing
         ? 'Скачайте нужные оригиналы или проверьте материалы до начала. После старта не покидайте вкладку. Для точного отображения рекомендуем PDF.'
-        : 'Экзамен начался. Просматривайте материалы здесь. Скачивание и открытие внешних приложений после старта не допускается. Word и Excel открываются в режиме документа; для точного совпадения с оригиналом используйте PDF.';
+        : 'Экзамен начался. Просматривайте материалы здесь. Скачивание и открытие внешних приложений после старта не допускается. Word и Excel открываются в режиме документа; для точного совпадения с оригиналом используйте PDF.') : warning.textContent = preparing
+        ? 'Скачайте нужные оригиналы или проверьте материалы до начала. После старта не покидайте вкладку. Для точного отображения рекомендуем PDF.'
+        : 'Экзамен начался. Просматривайте материалы здесь. Скачивание и открытие внешних приложений после старта не допускается. Word и Excel открываются в режиме документа; для точного совпадения с оригиналом используйте PDF.');
     lucide.createIcons();
 }
 
@@ -793,7 +795,7 @@ async function startStudentDefense() {
     const valid=()=>studentStartOperation===op&&studentOperationCurrent(snap);
     if (startBtn) {
         startBtn.disabled = true;
-        startBtn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Подготовка вопросов на сервере...</span>';
+        startBtn.innerHTML = "<i data-lucide=\"loader-2\" class=\"w-4 h-4 animate-spin\"></i><span><!--neo-i18n-->Подготовка вопросов на сервере...<!--/neo-i18n--></span>";
         lucide.createIcons();
     }
 
@@ -815,9 +817,9 @@ async function startStudentDefense() {
 
         document.getElementById('stu-questions-container').innerHTML = data.questions.map((q, idx) => `
             <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-2">
-                <div class="text-[11px] font-mono font-bold text-indigo-700 dark:text-indigo-300">Вопрос #${idx + 1}: ${escapeHtml(q.target)}</div>
+                <div class="text-[11px] font-mono font-bold text-indigo-700 dark:text-indigo-300"><!--neo-i18n-->Вопрос #<!--/neo-i18n-->${idx + 1}: ${escapeHtml(q.target)}</div>
                 <p class="text-xs font-semibold text-slate-900 dark:text-zinc-100">${escapeHtml(q.question)}</p>
-                <input id="stu-ans-${idx}" maxlength="3000" type="text" autocomplete="off" placeholder="Ваш ответ своими словами…" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-xs text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
+                <input id="stu-ans-${idx}" maxlength="3000" type="text" autocomplete="off" placeholder="Ваш ответ своими словами…" data-neo-i18n-placeholder="" class="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-xs text-slate-900 dark:text-zinc-100 outline-none focus:border-indigo-500">
             </div>
         `).join('');
 
@@ -851,7 +853,7 @@ async function startStudentDefense() {
         showToast(`Не удалось начать защиту: ${err.message}`, 'warning');
         if (startBtn) {
             startBtn.disabled = false;
-            startBtn.innerHTML = '<i data-lucide="play" class="w-4 h-4"></i><span>Перейти к защите (3 вопроса на время)</span>';
+            startBtn.innerHTML = "<i data-lucide=\"play\" class=\"w-4 h-4\"></i><span><!--neo-i18n-->Перейти к защите (3 вопроса на время)<!--/neo-i18n--></span>";
             lucide.createIcons();
         }
     } finally {if(studentStartOperation===op)studentStartOperation=null;}
@@ -891,7 +893,7 @@ async function submitStudentWork() {
     document.getElementById('stu-step-3').classList.remove('hidden');
     const title = document.getElementById('stu-result-title');
     const summary = document.getElementById('stu-result-summary');
-    title.textContent = 'Отправляем работу…';
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(title, 'Отправляем работу…') : title.textContent = 'Отправляем работу…');
     summary.textContent = '';
     try {
         const { data, error } = await sb.rpc('submit_exam', {
@@ -901,13 +903,15 @@ async function submitStudentWork() {
         if (error || !data?.success) throw new Error(error?.message || 'Сервер не подтвердил отправку');
         classroomState.examFinished = true;
         classroomState.examLocked = false;
-        title.textContent = data.failed ? 'Экзамен провален' : 'Работа сохранена';
-        summary.textContent = data.failed ? 'Выход из вкладки уже зафиксирован.' : data.late
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(title, data.failed ? 'Экзамен провален' : 'Работа сохранена') : title.textContent = data.failed ? 'Экзамен провален' : 'Работа сохранена');
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(summary, data.failed ? 'Выход из вкладки уже зафиксирован.' : data.late
             ? 'Работа сохранена. Ответы поступили после дедлайна, преподаватель увидит отметку.'
-            : 'Работа и ответы переданы преподавателю для просмотра.';
+            : 'Работа и ответы переданы преподавателю для просмотра.') : summary.textContent = data.failed ? 'Выход из вкладки уже зафиксирован.' : data.late
+            ? 'Работа сохранена. Ответы поступили после дедлайна, преподаватель увидит отметку.'
+            : 'Работа и ответы переданы преподавателю для просмотра.');
     } catch (error) {
         if(!valid())return;
-        title.textContent = 'Работа пока не отправлена';
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(title, 'Работа пока не отправлена') : title.textContent = 'Работа пока не отправлена');
         summary.textContent = error.message;
         retry.classList.remove('hidden');
     } finally {
@@ -935,7 +939,7 @@ async function reportExamLeave() {
     const title = document.getElementById('stu-result-title');
     const summary = document.getElementById('stu-result-summary');
     const retry = document.getElementById('stu-retry-submit');
-    title.textContent = 'Фиксируем выход из вкладки…';
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(title, 'Фиксируем выход из вкладки…') : title.textContent = 'Фиксируем выход из вкладки…');
     summary.textContent = '';
     retry.classList.add('hidden');
     try {
@@ -945,12 +949,12 @@ async function reportExamLeave() {
         classroomState.examFinished = true;
         classroomState.examLocked = false;
         classroomState.examLeavePending = null;
-        title.textContent = 'Экзамен провален';
-        summary.textContent = 'Выход из вкладки зафиксирован. Преподаватель увидит отметку.';
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(title, 'Экзамен провален') : title.textContent = 'Экзамен провален');
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(summary, 'Выход из вкладки зафиксирован. Преподаватель увидит отметку.') : summary.textContent = 'Выход из вкладки зафиксирован. Преподаватель увидит отметку.');
     } catch (error) {
         if (!valid()) return;
         classroomState.examLeavePending = 'retry';
-        title.textContent = 'Выход пока не зафиксирован';
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(title, 'Выход пока не зафиксирован') : title.textContent = 'Выход пока не зафиксирован');
         summary.textContent = error.message;
         retry.classList.remove('hidden');
     } finally {if(studentLeaveOperation===op)studentLeaveOperation=null;}

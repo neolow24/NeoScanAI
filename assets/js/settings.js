@@ -39,14 +39,14 @@ async function testCustomApiConnection() {
     const model = document.getElementById('cfg-model').value.trim();
     const apiKey = document.getElementById('cfg-apikey').value.trim();
     const statusEl = document.getElementById('test-conn-status');
-    if (!endpoint || !apiKey) { statusEl.textContent = 'Укажите Endpoint URL и API-ключ.'; statusEl.className = 'text-xs text-rose-600'; return; }
-    statusEl.textContent = 'Проверка...'; statusEl.className = 'text-xs text-slate-500';
+    if (!endpoint || !apiKey) { (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(statusEl, 'Укажите Endpoint URL и API-ключ.') : statusEl.textContent = 'Укажите Endpoint URL и API-ключ.'); statusEl.className = 'text-xs text-rose-600'; return; }
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(statusEl, 'Проверка...') : statusEl.textContent = 'Проверка...'); statusEl.className = 'text-xs text-slate-500';
     try {
         const resp = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` }, body: JSON.stringify({ model: model || 'gpt-4o-mini', max_tokens: 10, messages: [{ role: 'user', content: 'Say OK' }] }) });
         if(!workspaceSnapshotCurrent(snap))return;
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        statusEl.textContent = '✅ Соединение установлено!'; statusEl.className = 'text-xs font-semibold text-emerald-600';
-    } catch (err) { if(!workspaceSnapshotCurrent(snap))return;statusEl.textContent = `❌ Ошибка: ${err.message}`; statusEl.className = 'text-xs font-semibold text-rose-600'; }
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(statusEl, '✅ Соединение установлено!') : statusEl.textContent = '✅ Соединение установлено!'); statusEl.className = 'text-xs font-semibold text-emerald-600';
+    } catch (err) { if(!workspaceSnapshotCurrent(snap))return;(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(statusEl, `❌ Ошибка: ${err.message}`) : statusEl.textContent = `❌ Ошибка: ${err.message}`); statusEl.className = 'text-xs font-semibold text-rose-600'; }
 }
 
 function saveSettings() {
@@ -78,5 +78,5 @@ function updateHeaderEngineBadge() {
     if (state.config.mode === 'custom' && state.config.apiKey) { dot.className = 'w-2 h-2 rounded-full bg-indigo-500 shrink-0'; label.textContent = state.config.model || 'Свой API'; }
     else if (cloudModes[state.config.mode]) { dot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0'; label.textContent = cloudModes[state.config.mode].name; }
     else { dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0'; label.textContent = 'NeoScan Lite'; }
-    document.getElementById('header-engine-btn').title = `Настройки ИИ · ${label.textContent}`;
+    (globalThis.NeoI18n?.writeAttr ? globalThis.NeoI18n.writeAttr(document.getElementById('header-engine-btn'), "title", `Настройки ИИ · ${label.textContent}`) : document.getElementById('header-engine-btn').title = `Настройки ИИ · ${label.textContent}`);
 }

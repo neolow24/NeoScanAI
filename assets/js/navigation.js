@@ -17,8 +17,8 @@ function navigateWorkspace(id) {
         header.classList.toggle('neo-menu-open', expanded);
         toggle.setAttribute('aria-expanded', String(expanded));
         const label = expanded ? 'Свернуть меню' : 'Раскрыть меню';
-        toggle.setAttribute('aria-label', label);
-        toggle.title = label;
+        (globalThis.NeoI18n?.writeAttr ? globalThis.NeoI18n.writeAttr(toggle, 'aria-label', label) : toggle.setAttribute('aria-label', label));
+        (globalThis.NeoI18n?.writeAttr ? globalThis.NeoI18n.writeAttr(toggle, "title", label) : toggle.title = label);
         backdrop.hidden = !expanded;
         if (restoreFocus) toggle.focus();
     }

@@ -69,7 +69,7 @@ async function clearAccountLibrary() {
     }
     const teacherAtConfirm=currentProfile?.role==='Преподаватель';
     const question=libraryClearOp?'Повторить предыдущую очистку? Документы, сохранённые после её начала, останутся.':teacherAtConfirm?'Удалить все доступные сохранённые файлы из Медиатеки?':'Удалить доступные файлы? Защищённые копии работ учеников останутся в аккаунте.';
-    if (!confirm(question)) return;
+    if (!confirm((globalThis.NeoI18n?.t ? globalThis.NeoI18n.t(question) : question))) return;
 
     const snap=accountSnapshot(),privilege=privilegedAccessGeneration;
     // Freeze intent at confirmation, not when a retry reaches the queue.
@@ -115,10 +115,10 @@ function renderLibrary() {
     const drafts=typeof libraryDrafts==='undefined'?[]:[...libraryDrafts.values()].map(d=>({...d.item,draftStatus:d.status}));
     const displayed=[...drafts,...state.library.filter(x=>!drafts.some(d=>d.id===x.id))];
     if (badge) badge.textContent = isAuthed ? state.library.length : 0;
-    if (subtitle) subtitle.textContent = isAuthed ? 'Личные файлы аккаунта — в 1 клик' : 'Личная медиатека доступна после входа';
+    if (subtitle) (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(subtitle, isAuthed ? 'Личные файлы аккаунта — в 1 клик' : 'Личная медиатека доступна после входа') : subtitle.textContent = isAuthed ? 'Личные файлы аккаунта — в 1 клик' : 'Личная медиатека доступна после входа');
     if (clearBtn) {
         const pendingClear=typeof libraryClearOp!=='undefined'&&!!libraryClearOp;
-        clearBtn.textContent=pendingClear?'Повторить очистку':'Очистить';
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(clearBtn, pendingClear?'Повторить очистку':'Очистить') : clearBtn.textContent=pendingClear?'Повторить очистку':'Очистить');
         clearBtn.classList.toggle('hidden', !isAuthed || (!pendingClear && displayed.length === 0));
     }
 
@@ -130,9 +130,9 @@ function renderLibrary() {
                 </div>
                 <div class="space-y-1">
                     <p class="text-xs font-semibold text-slate-700 dark:text-zinc-200">Медиатека привязана к аккаунту</p>
-                    <p class="text-[11px] text-slate-400 dark:text-zinc-500 leading-relaxed">Файлы не сохраняются локально в браузере. Войдите, чтобы видеть и сохранять только свои документы.</p>
+                    <p class="text-[11px] text-slate-400 dark:text-zinc-500 leading-relaxed"><!--neo-i18n-->Файлы не сохраняются локально в браузере. Войдите, чтобы видеть и сохранять только свои документы.<!--/neo-i18n--></p>
                 </div>
-                <button type="button" data-on-click="open-account-entry" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition">Войти в аккаунт</button>
+                <button type="button" data-on-click="open-account-entry" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition"><!--neo-i18n-->Войти в аккаунт<!--/neo-i18n--></button>
             </div>
         `;
         lucide.createIcons();
@@ -140,7 +140,7 @@ function renderLibrary() {
     }
 
     if (!displayed.length) {
-        list.innerHTML = `<div class="py-10 px-3 text-center text-xs text-slate-400 dark:text-zinc-500">В вашем аккаунте пока нет сохраненных файлов. Загрузите файл, фото или нажмите «В медиатеку».</div>`;
+        list.innerHTML = `<div class="py-10 px-3 text-center text-xs text-slate-400 dark:text-zinc-500"><!--neo-i18n-->В вашем аккаунте пока нет сохраненных файлов. Загрузите файл, фото или нажмите «В медиатеку».<!--/neo-i18n--></div>`;
         return;
     }
 
@@ -180,8 +180,8 @@ function renderLibrary() {
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                     ${scoreBadge}
-                    ${typeof libraryDeleteOps!=='undefined'&&pendingLibraryDelete(item)?'<span class="text-xs text-amber-500">Удаление не подтверждено</span>':item.draftStatus==='pending'?'<span class="text-xs text-slate-400">Сохранение…</span>':item.draftStatus==='failed'?'<span class="text-xs text-rose-500">Не подтверждён</span><button data-on-click="retry-library-save" data-doc-id="'+escapeHtml(item.id)+'" class="text-xs text-indigo-500">Повторить</button>':''}
-                    <button data-on-click="delete-library-item" data-doc-id="${escapeHtml(item.id)}" class="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition" title="Удалить из медиатеки / повторить удаление">
+                    ${typeof libraryDeleteOps!=='undefined'&&pendingLibraryDelete(item)?'<span class="text-xs text-amber-500"><!--neo-i18n-->Удаление не подтверждено<!--/neo-i18n--></span>':item.draftStatus==='pending'?"<span class=\"text-xs text-slate-400\"><!--neo-i18n-->Сохранение…<!--/neo-i18n--></span>":item.draftStatus==='failed'?"<span class=\"text-xs text-rose-500\"><!--neo-i18n-->Не подтверждён<!--/neo-i18n--></span><button data-on-click=\"retry-library-save\" data-doc-id=\""+escapeHtml(item.id)+'" class="text-xs text-indigo-500"><!--neo-i18n-->Повторить<!--/neo-i18n--></button>':''}
+                    <button data-on-click="delete-library-item" data-doc-id="${escapeHtml(item.id)}" class="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition" title="Удалить из медиатеки / повторить удаление" data-neo-i18n-title="">
                         <i data-lucide="x" class="w-3.5 h-3.5"></i>
                     </button>
                 </div>
@@ -295,7 +295,7 @@ function handleEditorInput(userEdit = false) {
     document.getElementById('stat-words').textContent = (text.trim() ? text.trim().split(/\s+/).length : 0).toLocaleString('ru-RU');
     document.getElementById('stat-lines').textContent = (text ? text.split(/\r\n|\r|\n/).length : 0).toLocaleString('ru-RU');
     const info = detectContentType(text);
-    document.getElementById('live-type-badge').textContent = info.isCode ? `Код: ${info.lang}` : 'Текст';
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('live-type-badge'), info.isCode ? `Код: ${info.lang}` : 'Текст') : document.getElementById('live-type-badge').textContent = info.isCode ? `Код: ${info.lang}` : 'Текст');
 }
 
 function setupDragAndDrop() {
@@ -451,6 +451,6 @@ function resetPrivateWorkspace({preserveAccount=false}={}){
     for(const id of ['results-section','loading-panel','share-modal','ocr-progress-card','settings-modal'])document.getElementById(id)?.classList?.add('hidden');
     const thumb=document.getElementById('ocr-thumb');if(thumb){if(thumb.dataset?.prevObjectUrl){URL.revokeObjectURL(thumb.dataset.prevObjectUrl);delete thumb.dataset.prevObjectUrl;}thumb.removeAttribute?.('src');}
     const name=document.getElementById('current-doc-name');if(name)name.textContent=state.currentDocName;
-    const live=document.getElementById('live-type-badge');if(live)live.textContent='Текст';
+    const live=document.getElementById('live-type-badge');if(live)(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(live, 'Текст') : live.textContent='Текст');
     renderLibrary();
 }

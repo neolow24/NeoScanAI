@@ -10,14 +10,14 @@ async function loadCreditPromos() {
     if(!stillCurrent())return;
     list.replaceChildren();
     if (error || !data?.length) {
-        list.textContent = error ? error.message : 'Промокодов пока нет';
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(list, error ? error.message : 'Промокодов пока нет') : list.textContent = error ? error.message : 'Промокодов пока нет');
         return;
     }
     for (const promo of data) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'block w-full rounded-lg border border-slate-300 dark:border-obsidian-border px-3 py-2 text-left';
-        button.textContent = `${promo.label} · ${promo.credits} кред. · ${promo.used_count}/${promo.max_uses} · ${promo.active ? 'Активен' : 'Выключен'}`;
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(button, `${promo.label} · ${promo.credits} кред. · ${promo.used_count}/${promo.max_uses} · ${promo.active ? 'Активен' : 'Выключен'}`) : button.textContent = `${promo.label} · ${promo.credits} кред. · ${promo.used_count}/${promo.max_uses} · ${promo.active ? 'Активен' : 'Выключен'}`);
         button.addEventListener('click', () => {
             if(!stillCurrent())return;
             const form = document.getElementById('owner-promo-form');
@@ -27,7 +27,7 @@ async function loadCreditPromos() {
             form.elements.credits.value = promo.credits;
             form.elements.limit.value = promo.max_uses;
             form.elements.active.checked = promo.active;
-            document.getElementById('owner-promo-result').textContent = 'Редактирование: ' + promo.label;
+            (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('owner-promo-result'), 'Редактирование: ' + promo.label) : document.getElementById('owner-promo-result').textContent = 'Редактирование: ' + promo.label);
         });
         list.append(button);
     }
@@ -75,7 +75,7 @@ async function saveCreditPromo(event) {
             return;
         }
         resetCreditPromoEditor();
-        result.textContent = code ? `Сохранено. Скопируйте код: ${code}` : 'Изменения сохранены';
+        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(result, code ? `Сохранено. Скопируйте код: ${code}` : 'Изменения сохранены') : result.textContent = code ? `Сохранено. Скопируйте код: ${code}` : 'Изменения сохранены');
         await loadCreditPromos();
     } catch(error){if(valid())showToast('Не удалось сохранить промокод','warning');} finally {
         if(ownerPromoOperation===op){ownerPromoOperation=null;button.disabled=false;}
