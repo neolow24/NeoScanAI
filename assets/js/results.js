@@ -160,20 +160,33 @@ function toggleSegmentDetail(idx) {
     if (el) el.classList.toggle('hidden');
 }
 
+// A location is display-only and must be supported by one exact source match.
+function locateSegmentLines(source, segmentText) {
+    if (typeof source !== 'string' || typeof segmentText !== 'string') return null;
+    const normalized = source.replace(/\r\n|\r/g, '\n');
+    const fragment = segmentText.replace(/\r\n|\r/g, '\n');
+    if (!fragment.trim()) return null;
+    const offset = normalized.indexOf(fragment);
+    if (offset < 0 || normalized.indexOf(fragment, offset + 1) >= 0) return null;
+    const start = normalized.slice(0, offset).split('\n').length;
+    return fragment.split('\n').map((_, i) => start + i);
+}
+
 function renderHighlightedSegments() {
     if (!state.lastReport) return;
     const isCodeMode = (state.lastReport.contentType || '').includes('код');
-    const filtered = state.lastReport.segments.filter(s => state.segmentFilter === 'all' || s.status === state.segmentFilter);
+    const filtered = state.lastReport.segments.map((seg, originalIndex) => ({seg, originalIndex})).filter(({seg}) => state.segmentFilter === 'all' || seg.status === state.segmentFilter);
     const container = document.getElementById('highlighted-segments-container');
     if (!filtered.length) {
         container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 dark:text-zinc-500"><!--neo-i18n-->Нет фрагментов для выбранного фильтра.<!--/neo-i18n--></div>`;
         return;
     }
-    let runningLine = 1;
-    container.innerHTML = filtered.map((seg, i) => {
+    container.innerHTML = filtered.map(({seg, originalIndex}, i) => {
         const segLines = seg.text.split(/\r\n|\r|\n/);
-        const startLine = runningLine, endLine = runningLine + segLines.length - 1;
-        runningLine = endLine + 2;
+        const locations = isCodeMode ? locateSegmentLines(state.lastAnalyzedText, seg.text) : null;
+        const locationLabel = isCodeMode
+            ? (locations ? `Строки ${locations[0]}–${locations[locations.length - 1]}` : 'Диапазон строк не подтверждён')
+            : `Блок #${originalIndex + 1}`;
         let boxCls = 'bg-emerald-50/75 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 border-l-emerald-600';
         let pillCls = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300';
         let label = 'Мало признаков ИИ';
@@ -187,12 +200,12 @@ function renderHighlightedSegments() {
             label = 'Смешанный стиль';
         }
         const numberedContent = isCodeMode
-            ? segLines.map((ln, lIdx) => `<div class="flex gap-3"><span class="select-none text-slate-400 dark:text-zinc-500 w-7 text-right shrink-0">${startLine + lIdx}</span><span class="flex-1 whitespace-pre-wrap break-words">${escapeHtml(ln) || ' '}</span></div>`).join('')
+            ? segLines.map((ln, lIdx) => `<div class="flex gap-3">${locations ? `<span class="select-none text-slate-400 dark:text-zinc-500 w-7 text-right shrink-0">${locations[lIdx]}</span>` : ''}<span class="flex-1 whitespace-pre-wrap break-words">${escapeHtml(ln) || ' '}</span></div>`).join('')
             : `<div class="whitespace-pre-line">${escapeHtml(seg.text)}</div>`;
-        return `<div data-on-click="toggle-segment-detail" data-index="${i}" title="Причина: ${escapeHtml(seg.reason)}" class="cursor-pointer p-4 rounded-xl border border-l-4 ${boxCls} space-y-2 transition hover:shadow-xs"><div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-black/5 dark:border-white/5"><div class="flex items-center gap-2"><span class="text-[11px] font-mono text-slate-500 dark:text-zinc-400"><!--neo-i18n-->${isCodeMode ? `Строки ${startLine}–${endLine}` : `Блок #${i + 1}`}<!--/neo-i18n--></span><span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${pillCls}"><!--neo-i18n-->${label}<!--/neo-i18n--> • ${seg.score}%</span></div><span class="text-xs text-slate-600 dark:text-zinc-300">${resultReasonMarkup(seg)}</span></div><div class="text-xs sm:text-[13px] text-slate-900 dark:text-zinc-100 leading-relaxed ${isCodeMode ? 'font-mono overflow-x-auto' : ''}">${numberedContent}</div><div id="seg-detail-${i}" class="hidden pt-2 border-t border-black/5 dark:border-white/5 text-[11px] text-slate-600 dark:text-zinc-400"><strong><!--neo-i18n-->Детальный разбор оценки:<!--/neo-i18n--></strong> <!--neo-i18n-->Оценка признаков ИИ — <!--/neo-i18n--><strong>${seg.score}%</strong> (${resultSystemMarkup(label)}). <!--neo-i18n-->Технические основания: <!--/neo-i18n-->${resultReasonMarkup(seg)}.</div></div>`;
+        return `<div data-on-click="toggle-segment-detail" data-index="${i}" title="Причина: ${escapeHtml(seg.reason)}" class="cursor-pointer p-4 rounded-xl border border-l-4 ${boxCls} space-y-2 transition hover:shadow-xs"><div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-black/5 dark:border-white/5"><div class="flex items-center gap-2"><span class="text-[11px] font-mono text-slate-500 dark:text-zinc-400"><!--neo-i18n-->${locationLabel}<!--/neo-i18n--></span><span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${pillCls}"><!--neo-i18n-->${label}<!--/neo-i18n--> • ${seg.score}%</span></div><span class="text-xs text-slate-600 dark:text-zinc-300">${resultReasonMarkup(seg)}</span></div><div class="text-xs sm:text-[13px] text-slate-900 dark:text-zinc-100 leading-relaxed ${isCodeMode ? 'font-mono overflow-x-auto' : ''}">${numberedContent}</div><div id="seg-detail-${i}" class="hidden pt-2 border-t border-black/5 dark:border-white/5 text-[11px] text-slate-600 dark:text-zinc-400"><strong><!--neo-i18n-->Детальный разбор оценки:<!--/neo-i18n--></strong> <!--neo-i18n-->Оценка признаков ИИ — <!--/neo-i18n--><strong>${seg.score}%</strong> (${resultSystemMarkup(label)}). <!--neo-i18n-->Технические основания: <!--/neo-i18n-->${resultReasonMarkup(seg)}.</div></div>`;
     }).join('');
     if(globalThis.NeoI18n?.writeAttrMessage && container.querySelectorAll) {
         container.querySelectorAll('[data-on-click="toggle-segment-detail"]').forEach((el,i) =>
-            NeoI18n.writeAttrMessage(el,'title', locale=>NeoI18n.format('Причина: {0}',[resultReasonText(filtered[i],locale)],locale)));
+            NeoI18n.writeAttrMessage(el,'title', locale=>NeoI18n.format('Причина: {0}',[resultReasonText(filtered[i].seg,locale)],locale)));
     }
 }

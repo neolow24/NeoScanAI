@@ -3319,5 +3319,9 @@ window.NeoI18nCatalog = {
   "Оценка признаков ИИ не доказывает авторство.": [
     "ЖИ белгілерінің бағасы авторлықты дәлелдемейді.",
     "An AI-indicator score does not establish authorship."
+  ],
+  "Диапазон строк не подтверждён": [
+    "Жолдар ауқымы расталмаған",
+    "Line range not confirmed"
   ]
 };
