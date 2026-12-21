@@ -3323,5 +3323,9 @@ window.NeoI18nCatalog = {
   "Диапазон строк не подтверждён": [
     "Жолдар ауқымы расталмаған",
     "Line range not confirmed"
+  ],
+  "Вычисление середины (mid) — строка {0}": [
+    "Орта нүктені есептеу (mid) — {0}-жол",
+    "Midpoint calculation (mid) — line {0}"
   ]
 };

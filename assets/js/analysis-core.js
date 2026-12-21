@@ -587,7 +587,7 @@ function generateDefenseQuestions(rawText, isCode, rotation = 0) {
     const pool = [];
     if (isCode) {
         const rules = [
-            { regex: /long\s+long\s+mid\s*=\s*l\s*\+\s*\(\s*r\s*-\s*l\s*\)\s*\/\s*2|mid\s*=\s*\(\s*l\s*\+\s*r\s*\)\s*\/\s*2/, make: (m, line, num) => ({ target: `Бинарный поиск (mid) — строка ${num}`, snippet: line.trim(), question: `Сравните формулы «l + (r - l) / 2» и «(l + r) / 2» на примере строки ${num}. Когда вычисления могут переполниться?`, expectedAnswer: `Объясните риск переполнения суммы l + r. Альтернативная формула помогает, если разность и итог представимы в используемом типе.`, keywords: ['переполнен', 'overflow', 'сумма', 'больш', 'границ', 'числ', 'тип'] }) },
+            { regex: /long\s+long\s+mid\s*=\s*l\s*\+\s*\(\s*r\s*-\s*l\s*\)\s*\/\s*2|mid\s*=\s*\(\s*l\s*\+\s*r\s*\)\s*\/\s*2/, make: (m, line, num) => ({ target: `Вычисление середины (mid) — строка ${num}`, snippet: line.trim(), question: `Сравните формулы «l + (r - l) / 2» и «(l + r) / 2» на примере строки ${num}. Когда вычисления могут переполниться?`, expectedAnswer: `Объясните риск переполнения суммы l + r. Альтернативная формула помогает, если разность и итог представимы в используемом типе.`, keywords: ['переполнен', 'overflow', 'сумма', 'больш', 'границ', 'числ', 'тип'] }) },
             { regex: /ios_base::sync_with_stdio\s*\(\s*false\s*\)/, make: (m, line, num) => ({ target: `Ускорение ввода-вывода — строка ${num}`, snippet: line.trim(), question: `Что делает «ios_base::sync_with_stdio(false)» на строке ${num} и какую функцию вывода после этого нельзя смешивать с cout?`, expectedAnswer: `Отключает синхронизацию потоков C++ (cin/cout) с потоками C (scanf/printf) для ускорения чтения больших входных данных.`, keywords: ['синхрониз', 'ускор', 'быстр', 'printf', 'scanf', 'поток', 'ввод'] }) },
             { regex: /\bwhile\s*\(\s*([^)]+)\s*\)/, make: (m, line, num) => ({ target: `Цикл while (${m[1].trim()}) — строка ${num}`, snippet: line.trim(), question: `Объясните условие цикла «while (${m[1].trim()})» на строке ${num}. При каких условиях он завершится?`, expectedAnswer: `Назовите условие выхода и изменения переменных в теле цикла. Если условие остаётся истинным и нет другого выхода, завершение не гарантировано.`, keywords: ['границ', 'уменьш', 'очеред', 'итерац', 'услови', 'выход', 'сдвиг'] }) },
             { regex: /\b(?:def|function)\s+([a-zA-Z0-9_]+)\s*\(([^)]*)\)/, make: (m, line, num) => ({ target: `Функция ${m[1]}() — строка ${num}`, snippet: line.trim(), question: `Объясните логику функции «${m[1]}» (строка ${num}): её назначение, сложность и подходящий граничный случай.`, expectedAnswer: `Автор должен обосновать сложность по телу функции и разобрать применимый граничный случай.`, keywords: ['сложност', 'o(n', 'пуст', 'вернет', 'возвращает', 'массив', 'граф', 'цикл'] }) },
@@ -595,9 +595,16 @@ function generateDefenseQuestions(rawText, isCode, rotation = 0) {
             { regex: /deque\s*\(\s*\[([^\]]+)\]\s*\)/, make: (m, line, num) => ({ target: `Очередь deque([${m[1]}]) — строка ${num}`, snippet: line.trim(), question: `Что позволяет структура «deque» на строке ${num}? Сравните удаление с начала deque и list.`, expectedAnswer: `deque поддерживает операции с обоих концов за O(1); list.pop(0) требует сдвига элементов за O(n). Укажите операции, реально используемые в работе.`, keywords: ['o(1)', 'o(n)', 'сдвиг', 'быстр', 'начал', 'очеред', 'сложност'] }) },
             { regex: /\bfor\s*\(\s*int\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*([^;]+);/, make: (m, line, num) => ({ target: `Цикл for по ${m[2].trim()} — строка ${num}`, snippet: line.trim(), question: `На строке ${num} цикл использует «< ${m[2].trim()}». Как изменятся итерации при замене «<» на «<=»?`, expectedAnswer: `При единичном шаге и достижимой границе возможна дополнительная итерация. Последствия зависят от тела цикла.`, keywords: ['выход', 'границ', 'индекс', 'ошибк', 'предел', 'память', 'массив'] }) }
         ];
+        // For documents with potentially multi-line opaque regions, prefer
+        // general comprehension prompts to unsupported syntax claims.
+        const uncertainSyntax = /\/\*|<!--|"""|'''|`|\bR"/.test(rawText);
         lines.forEach((line, idx) => {
+            // Conservative question grounding: do not infer executable constructs
+            // from comments or string literals. Ambiguous lines use generic guidance.
+            const boundary = line.search(/["'`#]|\/\/|\/\*/);
+            const codePrefix = uncertainSyntax ? '' : (boundary === -1 ? line : line.slice(0, boundary));
             for (const r of rules) {
-                const match = line.match(r.regex);
+                const match = codePrefix.match(r.regex);
                 if (match && pool.length < 8) {
                     const item = {...r.make(match, line, idx + 1), localSystem: true};
                     if (!pool.some(p => p.target === item.target)) pool.push(item);
@@ -620,7 +627,10 @@ function generateDefenseQuestions(rawText, isCode, rotation = 0) {
         paras.slice(0, 4).forEach((p, idx) => {
             const terms = extractProseTerms(p);
             const sourceTerm = terms[1] || terms[0];
-            const snippet = p.slice(0, 130) + (p.length > 130 ? '…' : '');
+            const termOffset = sourceTerm ? p.indexOf(sourceTerm) : 0;
+            const snippetStart = Math.max(0, Math.min(termOffset, termOffset + (sourceTerm?.length || 0) - 130));
+            const snippetEnd = Math.min(p.length, Math.max(snippetStart + 130, termOffset + (sourceTerm?.length || 0)));
+            const snippet = (snippetStart ? '…' : '') + p.slice(snippetStart, snippetEnd) + (snippetEnd < p.length ? '…' : '');
             const paragraph = idx + 1;
             if (sourceTerm) {
                 pool.push({
