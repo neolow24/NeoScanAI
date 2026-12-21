@@ -17,7 +17,10 @@ async function loadCreditPromos() {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'block w-full rounded-lg border border-slate-300 dark:border-obsidian-border px-3 py-2 text-left';
-        (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(button, `${promo.label} · ${promo.credits} кред. · ${promo.used_count}/${promo.max_uses} · ${promo.active ? 'Активен' : 'Выключен'}`) : button.textContent = `${promo.label} · ${promo.credits} кред. · ${promo.used_count}/${promo.max_uses} · ${promo.active ? 'Активен' : 'Выключен'}`);
+        if (globalThis.NeoI18n?.writeMessage) {
+            NeoI18n.writeMessage(button, locale => NeoI18n.format('{0} · {1} кред. · {2}/{3} · {4}',
+                [promo.label, promo.credits, promo.used_count, promo.max_uses, NeoI18n.t(promo.active ? 'Активен' : 'Выключен', locale)], locale));
+        } else button.textContent = `${promo.label} · ${promo.credits} кред. · ${promo.used_count}/${promo.max_uses} · ${promo.active ? 'Активен' : 'Выключен'}`;
         button.addEventListener('click', () => {
             if(!stillCurrent())return;
             const form = document.getElementById('owner-promo-form');

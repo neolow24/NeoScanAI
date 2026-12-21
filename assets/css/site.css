@@ -149,3 +149,26 @@ body:has(#main-header:not(.hidden)) { padding-left: var(--neo-rail); }
     #student-exam-view .neo-language-select { width: 75px; font-size: 10px; padding: 5px 2px; }
     #student-exam-view .sticky > div { flex-wrap: wrap; height: auto; min-height: 64px; padding-top: 6px; padding-bottom: 6px; gap: 6px; }
 }
+
+/* Keep all controls reachable rather than clipping them at narrow widths. */
+.neo-input-tabs { max-width: 100%; flex-wrap: wrap; }
+.neo-input-tabs > button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.neo-input-tabs > button > svg { flex: 0 0 auto; }
+@media(max-width:640px) {
+    :root { --neo-header-height: 86px; }
+    .neo-header { grid-template-columns: minmax(0,1fr) minmax(0,1fr); grid-template-rows: 1fr 1fr; gap: 2px 5px; padding: 4px 8px; }
+    .neo-header > .neo-brand { grid-column: 1 / -1; grid-row: 1; }
+    .neo-header > .neo-language-select { grid-column: 1; grid-row: 2; width: 100%; max-width: 110px; font-size: 12px; }
+    .neo-header > #header-credits-badge { grid-column: 2; grid-row: 2; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    .neo-input-tabs { display: flex; width: 100%; }
+    .neo-input-tabs > button { flex: 1 1 70px; justify-content: center; padding: 6px 4px; text-align: center; min-height: 32px; }
+}
+@media(max-width:640px) {
+    #tab-panel-editor div:has(> #run-analysis-btn) { flex-wrap: wrap; }
+    #tab-panel-editor div:has(> #run-analysis-btn) > button { flex: 1 1 110px; min-width: 0; padding: 10px 8px; }
+    #tab-panel-editor div:has(> #run-analysis-btn) > button > span { overflow-wrap: anywhere; }
+    #results-section div:has(> #sterility-badge),
+    #results-section div:has(> #markers-count-pill) { flex-wrap: wrap; }
+    #results-section #sterility-badge, #results-section #markers-count-pill { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    #highlighted-segments-container .flex-1 { min-width: 0; overflow-wrap: anywhere; }
+}

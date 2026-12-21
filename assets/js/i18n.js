@@ -41,7 +41,7 @@
     }
     function applyText(node, record) {
         if (node.data !== record.last) return; // application replaced this text
-        const next = t(record.raw);
+        const next = record.render ? record.render(language) : t(record.raw);
         record.last = next;
         if (node.data !== next) node.data = next;
     }
@@ -52,7 +52,7 @@
     }
     function applyAttr(el, attr, record) {
         if (el.getAttribute(attr) !== record.last) return;
-        const next = t(record.raw);
+        const next = record.render ? record.render(language) : t(record.raw);
         record.last = next;
         if (el.getAttribute(attr) !== next) el.setAttribute(attr,next);
     }
@@ -69,6 +69,25 @@
         el.textContent = value;
         if (el.firstChild?.nodeType === 3) registerText(el.firstChild);
         return value;
+    }
+    // System messages can contain nested messages; opaque arguments are never translated.
+    function format(key, args = [], locale = language) {
+        const translated = locale === 'ru' ? key : (catalogue[key]?.[locale === 'kk' ? 0 : 1] || key);
+        return translated.replace(/\{(\d+)\}/g, (_, n) => String(args[n] ?? ''));
+    }
+    function writeMessage(el, render) {
+        el.textContent = render('ru');
+        const node = el.firstChild;
+        if (node?.nodeType === 3) {
+            const record = {raw: node.data, last: node.data, render};
+            textRecords.set(node, record); applyText(node, record);
+        }
+    }
+    function writeAttrMessage(el, attr, render) {
+        const raw=render('ru'); el.setAttribute(attr,raw);
+        let records=attrRecords.get(el);
+        if(!records){records=new Map();attrRecords.set(el,records);}
+        const record={raw,last:raw,render};records.set(attr,record);applyAttr(el,attr,record);
     }
     function writeAttr(el, attr, value) {
         el.setAttribute(attr,value); registerAttr(el,attr);
@@ -112,7 +131,7 @@
         refresh();
         return true;
     }
-    window.NeoI18n=Object.freeze({t,writeText,writeAttr,setLanguage,get language(){return language;}});
+    window.NeoI18n=Object.freeze({t,format,writeMessage,writeAttrMessage,writeText,writeAttr,setLanguage,get language(){return language;}});
     scan(document.documentElement,true);
     const description=document.querySelector('meta[name="description"]');
     if(description) registerAttr(description,'content');

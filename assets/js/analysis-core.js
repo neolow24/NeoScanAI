@@ -194,7 +194,8 @@ function scoreCodeSegment(segText) {
         : localScore <= 35
             ? (reasonsHuman.join('; ') || 'живой информатический стиль без шаблонов ИИ')
             : ([...reasonsAi.slice(0, 1), ...reasonsHuman.slice(0, 1)].join(' + ') || 'Недостаточно конкретных локальных признаков');
-    return { localScore, strength, reason };
+    const reasonParts = localScore >= 65 ? reasonsAi : localScore <= 35 ? reasonsHuman : [...reasonsAi.slice(0, 1), ...reasonsHuman.slice(0, 1)];
+    return { localScore, strength, reason, reasonParts: reasonParts.length ? reasonParts : [reason], reasonSeparator: localScore >= 65 || localScore <= 35 ? '; ' : ' + ' };
 }
 
 function inspectHumanTextErrors(text) {
@@ -304,7 +305,8 @@ function scoreTextSegment(segText) {
         : localScore <= 35
             ? (reasonsHuman.join('; ') || 'живая авторская речь и естественный ритм')
             : ([...reasonsAi.slice(0, 1), ...reasonsHuman.slice(0, 1)].join(' + ') || 'смешение сгенерированного каркаса с ручными правками');
-    return { localScore, strength, reason };
+    const reasonParts = localScore >= 65 ? reasonsAi : localScore <= 35 ? reasonsHuman : [...reasonsAi.slice(0, 1), ...reasonsHuman.slice(0, 1)];
+    return { localScore, strength, reason, reasonParts: reasonParts.length ? reasonParts : [reason], reasonSeparator: localScore >= 65 || localScore <= 35 ? '; ' : ' + ' };
 }
 
 function analyzeLocally(rawText) {
@@ -366,7 +368,7 @@ function analyzeLocally(rawText) {
         const evalRes = isCode ? scoreCodeSegment(segText) : scoreTextSegment(segText);
         const localWeight = evalRes.strength >= 0.45 ? 0.86 : (evalRes.strength >= 0.25 ? 0.70 : 0.45);
         const blended = Math.max(4, Math.min(97, Math.round(evalRes.localScore * localWeight + docPrior * (1 - localWeight))));
-        return { text: segText, score: blended, status: classifyScore(blended), reason: evalRes.reason };
+        return { text: segText, score: blended, status: classifyScore(blended), reason: evalRes.reason, reasonParts: evalRes.reasonParts, reasonSeparator: evalRes.reasonSeparator };
     });
 
     const { aiProbability, distribution } = computeWeightedStats(segments);
@@ -400,24 +402,25 @@ function analyzeLocally(rawText) {
 
     const lexicalMarkers = [];
     inf.constructsFound.slice(0, 4).forEach(c => lexicalMarkers.push({ text: c, kind: 'human', category: 'Информатика (Человек)' }));
-    if (inf.shortVars.length >= 2) lexicalMarkers.push({ text: `Переменные: ${inf.shortVars.slice(0, 5).join(', ')}`, kind: 'human', category: 'Математический нейминг' });
+    if (inf.shortVars.length >= 2) lexicalMarkers.push({ localSystem: true, text: `Переменные: ${inf.shortVars.slice(0, 5).join(', ')}`, kind: 'human', category: 'Математический нейминг' });
     ops.slitkiExamples.slice(0, 4).forEach(s => lexicalMarkers.push({ text: s, kind: 'human', category: 'Операторный слиток' }));
     shortHumanNotes.slice(0, 3).forEach(n => lexicalMarkers.push({ text: n.trim(), kind: 'human', category: 'Заметка автора' }));
-    textHumanErr.signals.slice(0, 4).forEach(sig => lexicalMarkers.push({ text: sig, kind: 'human', category: 'Живые ошибки автора' }));
+    textHumanErr.signals.slice(0, 4).forEach(sig => lexicalMarkers.push({ localSystem: true, text: sig, kind: 'human', category: 'Живые ошибки автора' }));
     foundPreps.slice(0, 5).forEach(p => lexicalMarkers.push({ text: p, kind: 'ai', category: 'Предлог / союз ИИ' }));
     tutorialComments.slice(0, 3).forEach(tc => lexicalMarkers.push({ text: tc.trim(), kind: 'ai', category: 'Учебный комментарий ИИ' }));
     if (/:\s*(List|Dict|Optional|Tuple|int|float|str)\b/.test(rawText)) lexicalMarkers.push({ text: 'Type Hints (: int / List[...])', kind: 'ai', category: 'Аннотации типов ИИ' });
-    if (isCode && ops.slitkiCount === 0 && ops.wellSpacedOps >= 3 && !inf.isStrongCompetitive) lexicalMarkers.push({ text: `0 слитков (${ops.cleanSpacingRatio}% пробелы)`, kind: 'ai', category: 'Стерильное форматирование' });
+    if (isCode && ops.slitkiCount === 0 && ops.wellSpacedOps >= 3 && !inf.isStrongCompetitive) lexicalMarkers.push({ localSystem: true, text: `0 слитков (${ops.cleanSpacingRatio}% пробелы)`, kind: 'ai', category: 'Стерильное форматирование' });
 
-    const observed = lexicalMarkers.filter(m => m.kind === 'ai').map(m => m.text);
-    if (isCode && docstringCount) observed.push(`Docstring / JSDoc: ${docstringCount}`);
-    if (isCode && ops.wellSpacedOps > 0) observed.push(`Операторы с пробелами: ${ops.wellSpacedOps}; без пробелов: ${ops.slitkiCount}`);
-    if (!isCode && allSentences.length >= 5 && burstinessCV < 0.32) observed.push(`Ровный ритм (CV ${burstinessCV.toFixed(2)})`);
+    const observedParts = lexicalMarkers.filter(m => m.kind === 'ai').map(m => ({text:m.text, system:m.localSystem === true}));
+    if (isCode && docstringCount) observedParts.push({text:`Docstring / JSDoc: ${docstringCount}`,system:true});
+    if (isCode && ops.wellSpacedOps > 0) observedParts.push({text:`Операторы с пробелами: ${ops.wellSpacedOps}; без пробелов: ${ops.slitkiCount}`,system:true});
+    if (!isCode && allSentences.length >= 5 && burstinessCV < 0.32) observedParts.push({text:`Ровный ритм (CV ${burstinessCV.toFixed(2)})`,system:true});
+    const observed = observedParts.map(p=>p.text);
     const verdictTitle = aiProbability >= 65 ? 'Выраженные признаки ИИ' : aiProbability <= 35 ? 'Мало признаков ИИ' : 'Неоднозначные признаки';
     const verdictSummary = `Стилометрическая оценка: ${aiProbability}%. ${observed.length ? 'Обнаруженные признаки: ' + observed.join('; ') + '.' : 'Конкретные признаки ИИ в сводке не выявлены.'} Оценка не доказывает авторство.`;
 
     return {
-        aiProbability, contentType: isCode ? `Программный код (${info.lang})` : 'Текст', verdictTitle, verdictSummary, distribution,
+        aiProbability, observedParts, contentType: isCode ? `Программный код (${info.lang})` : 'Текст', verdictTitle, verdictSummary, distribution,
         xaiFactors: [
             { label: 'Синтаксис и операторные «слитки»', score: factorSpacing },
             { label: 'Именование переменных и типизация', score: factorNaming },
@@ -431,6 +434,8 @@ function analyzeLocally(rawText) {
         },
         commentForensics: {
             placement: placementDesc,
+            prepositionsSystem: !foundPreps.length,
+            patternsSystem: !tutorialComments.length && !shortHumanNotes.length && !inf.constructsFound.length,
             prepositions: foundPreps.length ? foundPreps.slice(0, 7) : ['Канцелярских предлогов ИИ не найдено'],
             verbsAndPatterns: tutorialComments.length ? tutorialComments.slice(0, 4).map(c => c.trim()) : (shortHumanNotes.length ? shortHumanNotes.map(n => n.trim()) : (inf.constructsFound.length ? inf.constructsFound.slice(0, 4) : ['Нейтральный технический стиль']))
         },
@@ -463,6 +468,8 @@ function computeWeightedStats(segments) {
 function reconcileExternalReport(llmData, originalText) {
     const local = analyzeLocally(originalText);
     const merged = { ...local, ...llmData, contentType: local.contentType };
+    // A remote verdict is free-form, not a local composed message.
+    delete merged.observedParts;
     if (Array.isArray(llmData.segments) && llmData.segments.length > 0) {
         merged.segments = llmData.segments.map(s => {
             const sc = typeof s.score === 'number' ? s.score : (s.status === 'ai' ? 86 : (s.status === 'human' ? 16 : 50));
@@ -551,7 +558,7 @@ function buildReverseQA(segments, isCode) {
             prompt = `Напиши структурированный абзац в академическом стиле, раскрыв тему: ${keywords.join(', ') || 'алгоритмическое мышление'}.`;
         }
         const conf = seg.status === 'ai' ? `${91 + (idx * 3) % 7}%` : (seg.status === 'mixed' ? '64%' : '22%');
-        return { prompt, excerpt, confidence: conf };
+        return { prompt, excerpt, confidence: conf, localSystem: true };
     });
 }
 
@@ -572,7 +579,7 @@ function generateDefenseQuestions(rawText, isCode, rotation = 0) {
             for (const r of rules) {
                 const match = line.match(r.regex);
                 if (match && pool.length < 8) {
-                    const item = r.make(match, line, idx + 1);
+                    const item = {...r.make(match, line, idx + 1), localSystem: true};
                     if (!pool.some(p => p.target === item.target)) pool.push(item);
                 }
             }
@@ -583,7 +590,7 @@ function generateDefenseQuestions(rawText, isCode, rotation = 0) {
         paras.slice(0, 4).forEach((p, idx) => {
             const terms = p.replace(/[^а-яА-Яa-zA-Z0-9-]/g, ' ').split(/\s+/).filter(w => w.length >= 7);
             const term = terms[1] || terms[0] || 'тезис';
-            pool.push({ target: `Термин «${term}» — абзац ${idx + 1}`, snippet: p.slice(0, 130) + (p.length > 130 ? '…' : ''), question: `Объясните своими словами, что означает «${term}» в абзаце ${idx + 1}, и приведите 1 пример.`, expectedAnswer: `Автор должен своими словами раскрыть смысл термина и привести конкретный пример.`, keywords: [term.toLowerCase().slice(0, 5), 'пример', 'означает', 'потому', 'практик', 'работает'] });
+            pool.push({ localSystem: true, target: `Термин «${term}» — абзац ${idx + 1}`, snippet: p.slice(0, 130) + (p.length > 130 ? '…' : ''), question: `Объясните своими словами, что означает «${term}» в абзаце ${idx + 1}, и приведите 1 пример.`, expectedAnswer: `Автор должен своими словами раскрыть смысл термина и привести конкретный пример.`, keywords: [term.toLowerCase().slice(0, 5), 'пример', 'означает', 'потому', 'практик', 'работает'] });
         });
     }
     if (rotation > 0 && pool.length > 3) {

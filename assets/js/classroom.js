@@ -270,7 +270,9 @@ function openSubmissionDetails(idx) {
     document.getElementById('submission-dialog-answers').replaceChildren(
         ...sub.defense_answers.map(({ question, answer }) => {
             const item = document.createElement('li');
-            item.textContent = `${question} — ${answer || 'Нет ответа'}`;
+            if (globalThis.NeoI18n?.writeMessage && !answer) {
+                NeoI18n.writeMessage(item, locale => `${question} — ${NeoI18n.t('Нет ответа', locale)}`);
+            } else item.textContent = `${question} — ${answer || 'Нет ответа'}`;
             return item;
         })
     );
@@ -281,10 +283,10 @@ function analyzeCurrentSubmission() {
     if(!teacherCurrent(privilegedSnapshot()))return;
     const dialog = document.getElementById('submission-dialog');
     state.currentDocId = null;
-    newWorkspaceDocument();state.teacherDerived=true;state.currentDocName = 'Работа из комнаты';
+    newWorkspaceDocument();state.teacherDerived=true;state.currentDocName = 'Работа из комнаты';state.systemDocName=true;
     document.getElementById('source-input').value = document.getElementById('submission-dialog-work').textContent;
     dialog.close();
-    document.getElementById('current-doc-name').textContent = state.currentDocName;
+    displayCurrentDocName();
     closeCabinetModal();
     switchInputTab('editor');
     handleEditorInput();

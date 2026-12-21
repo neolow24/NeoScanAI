@@ -1,5 +1,6 @@
 const state = {
     teacherDerived:false,
+    systemDocName:false,
     currentDocId: 'preset_cpp_human',
     currentDocName: 'binsearch_contest.cpp',
     library: [],
@@ -129,7 +130,7 @@ function renderLibrary() {
                     <i data-lucide="lock" class="w-5 h-5"></i>
                 </div>
                 <div class="space-y-1">
-                    <p class="text-xs font-semibold text-slate-700 dark:text-zinc-200">Медиатека привязана к аккаунту</p>
+                    <p class="text-xs font-semibold text-slate-700 dark:text-zinc-200"><!--neo-i18n-->Медиатека привязана к аккаунту<!--/neo-i18n--></p>
                     <p class="text-[11px] text-slate-400 dark:text-zinc-500 leading-relaxed"><!--neo-i18n-->Файлы не сохраняются локально в браузере. Войдите, чтобы видеть и сохранять только свои документы.<!--/neo-i18n--></p>
                 </div>
                 <button type="button" data-on-click="open-account-entry" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition"><!--neo-i18n-->Войти в аккаунт<!--/neo-i18n--></button>
@@ -254,8 +255,8 @@ function clearEditor() {
     newWorkspaceDocument();
     document.getElementById('source-input').value = '';
     state.currentDocId = null;
-    state.currentDocName = 'Ввод из редактора';
-    document.getElementById('current-doc-name').textContent = state.currentDocName;
+    state.currentDocName = 'Ввод из редактора'; state.systemDocName = true;
+    displayCurrentDocName();
     handleEditorInput();
     renderLibrary();
 }
@@ -280,8 +281,8 @@ function handleEditorInput(userEdit = false) {
     if(userEdit)updateLibraryDraftFromEditor();
     if (userEdit && state.currentDocId?.startsWith('preset_')) {
         state.currentDocId = null;
-        state.currentDocName = 'Ввод из редактора';
-        document.getElementById('current-doc-name').textContent = state.currentDocName;
+        state.currentDocName = 'Ввод из редактора'; state.systemDocName = true;
+        displayCurrentDocName();
     }
     const run = state.analysisRun;
     if (run && (run.text !== text || run.docName !== state.currentDocName)) {
@@ -440,17 +441,24 @@ function invalidateDocumentArtifacts(){
     for(const id of ['author-defense-container','highlighted-segments-container','forensics-3part-container','formatting-metrics-list','formatting-summary-box','lexical-tags-container','reverse-qa-container','xai-factors-container','verdict-description','result-meta-line']){const el=document.getElementById(id);if(el)el.textContent='';}
     if(typeof invalidateSharePayload==='function')invalidateSharePayload();
 }
-function newWorkspaceDocument(){invalidateDocumentArtifacts();state.teacherDerived=false;}
+function newWorkspaceDocument(){invalidateDocumentArtifacts();state.teacherDerived=false;state.systemDocName=false;}
 function resetPrivateWorkspace({preserveAccount=false}={}){
     newWorkspaceDocument();
     state.analysisRun=null;state.lastReport=null;state.lastAnalyzedText='';state.currentDocId=null;
-    state.currentDocName='Ввод из редактора';if(!preserveAccount){state.library=[];state.config.apiKey='';}state.defenseRotation=0;state.segmentFilter='all';state.shareUrlMode='site';
+    state.currentDocName='Ввод из редактора';state.systemDocName=true;if(!preserveAccount){state.library=[];state.config.apiKey='';}state.defenseRotation=0;state.segmentFilter='all';state.shareUrlMode='site';
     if(typeof memoryAnalysisCache!=='undefined')memoryAnalysisCache.clear();
     for(const id of ['source-input','share-url-input','ocr-camera-input','ocr-gallery-input',...(!preserveAccount?['cfg-apikey']:[])]){const el=document.getElementById(id);if(el)el.value='';}
     for(const id of ['current-doc-name','result-engine-badge','result-meta-line','author-defense-container','highlighted-segments-container','forensics-3part-container','formatting-metrics-list','formatting-summary-box','lexical-tags-container','reverse-qa-container','xai-factors-container','verdict-description','verdict-pill','score-number','markers-count-pill','privacy-status-pill','detected-kind-pill','sterility-badge','dist-ai-label','dist-human-label','dist-mixed-label','test-conn-status','qrcode-box','ocr-status-label','ocr-percent-label','stat-chars','stat-words','stat-lines']){const el=document.getElementById(id);if(el)el.textContent='';}
     for(const id of ['results-section','loading-panel','share-modal','ocr-progress-card','settings-modal'])document.getElementById(id)?.classList?.add('hidden');
     const thumb=document.getElementById('ocr-thumb');if(thumb){if(thumb.dataset?.prevObjectUrl){URL.revokeObjectURL(thumb.dataset.prevObjectUrl);delete thumb.dataset.prevObjectUrl;}thumb.removeAttribute?.('src');}
-    const name=document.getElementById('current-doc-name');if(name)name.textContent=state.currentDocName;
+    const name=document.getElementById('current-doc-name');if(name)displayCurrentDocName();
     const live=document.getElementById('live-type-badge');if(live)(globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(live, 'Текст') : live.textContent='Текст');
     renderLibrary();
+}
+
+function displayCurrentDocName() {
+    const el = document.getElementById('current-doc-name');
+    if (!el) return;
+    if (state.systemDocName && globalThis.NeoI18n?.writeText) NeoI18n.writeText(el, state.currentDocName);
+    else el.textContent = state.currentDocName;
 }

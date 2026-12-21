@@ -101,3 +101,47 @@ test('both main and exam views contain the same three locale values and load cat
  assert.ok(index.indexOf('assets/js/i18n-catalog.js')<index.indexOf('assets/js/i18n.js'));
  assert.ok(index.indexOf('assets/js/i18n.js')<index.indexOf('assets/js/account.js'));
 });
+
+test('nested messages preserve literal arguments and update independently when switching locale',()=>{
+ const f=createFixture('en'), api=f.api;
+ const key='{0} · {1} кред. · {2}/{3} · {4}';
+ api.writeMessage(f.status,locale=>api.format(key,['Закрыть',100,0,10,api.t('Активен',locale)],locale));
+ assert.equal(f.status.textContent,'Закрыть · 100 credits · 0/10 · Active');
+ api.setLanguage('kk');assert.equal(f.status.textContent,'Закрыть · 100 кредит · 0/10 · Белсенді');
+ api.setLanguage('ru');assert.equal(f.status.textContent,'Закрыть · 100 кред. · 0/10 · Активен');
+ api.writeAttrMessage(f.status,'title',locale=>api.format('Причина: {0}',[api.t('Переменные: a, b',locale)],locale));
+ api.setLanguage('en');assert.equal(f.status.getAttribute('title'),'Reason: Variables: a, b');
+});
+test('reviewed Kazakh phrasing and explicit local analysis translations',()=>{
+ const {api,ctx}=createFixture('kk');
+ assert.equal(api.t('Проверить на ИИ'),'ЖИ белгілерін тексеру');
+ assert.equal(api.t('Ровный ритм (CV 0.20)','en'),'Uniform rhythm (CV 0.20)');
+ assert.equal(api.t('Переменные: a, b','en'),'Variables: a, b');
+ for(const pair of Object.values(ctx.NeoI18nCatalog)) assert.ok(!/10 МБ дейін|Бағаға үлесі|ЖИ-ге тексеру|Оқушылар жұмыстарының|Сводкада/.test(pair[0]));
+});
+test('local generated explanations and questions translate across code and essay fixtures without changing report',()=>{
+ const {ctx,api}=createFixture();ctx.state={defenseRotation:0};
+ vm.runInContext(source('analysis-core.js'),ctx);
+ const inputs=[
+  '#include <bits/stdc++.h>\nint main(){\nios_base::sync_with_stdio(false);\nint a=0,b=2;\nwhile (a < b) { a++; }\nlong long mid = l + (r - l) / 2;\nfor (int i=0;i<n;i++){a+=i;}\nreturn a;\n}',
+  'def total(a):\n    return sum(a)\n\na,b = map(int, input().split())\nq = deque([a])\n# TODO: fix',
+  'В рамках исследования важно рассмотреть современное образование. Следует отметить, что технология помогает преподавателям. Таким образом, можно сделать вывод о преимуществах.\n\nПрактические примеры помогают сформировать понимание материала.'
+ ];
+ for(const input of inputs){
+  const report=ctx.analyzeLocally(input);
+  const original=JSON.stringify(report);
+  const strings=[
+   ...report.segments.flatMap(s=>s.reasonParts),
+   ...report.observedParts.filter(p=>p.system).map(p=>p.text),
+   ...report.lexicalMarkers.filter(m=>m.localSystem).map(m=>m.text),
+   ...report.reverseQA.map(q=>q.prompt),
+   ...report.defenseQuestions.flatMap(q=>[q.target,q.question,q.expectedAnswer])
+  ];
+  for(const s of strings.filter(s=>cyr.test(s))){
+   assert.notEqual(api.t(s,'kk'),s,'KK: '+s);
+   assert.notEqual(api.t(s,'en'),s,'EN: '+s);
+   assert.equal(api.t(s,'ru'),s);
+  }
+  assert.equal(JSON.stringify(report),original);
+ }
+});

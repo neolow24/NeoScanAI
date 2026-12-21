@@ -54,8 +54,8 @@ function renderQRCode(url) {
     const qrTarget = url.length > 900 ? getBaseSiteUrl() : url;
     if (window.QRCode) {
         try { new window.QRCode(box, { text: qrTarget, width: 144, height: 144, colorDark: '#0F172A', colorLight: '#FFFFFF', correctLevel: window.QRCode.CorrectLevel.L }); }
-        catch (e) { box.innerHTML = `<span class="text-[11px] text-slate-400">QR доступен по HTTPS</span>`; }
-    }
+        catch (e) { box.innerHTML = `<span class="text-[11px] text-slate-400"><!--neo-i18n-->QR-код недоступен. Скопируйте ссылку.<!--/neo-i18n--></span>`; }
+    } else box.innerHTML = `<span class="text-[11px] text-slate-400"><!--neo-i18n-->QR-код недоступен. Скопируйте ссылку.<!--/neo-i18n--></span>`;
 }
 async function nativeShareLink() {
     const payload=sharePayload,snap=payload?.snap||documentSnapshot();

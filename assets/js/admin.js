@@ -49,7 +49,7 @@ function renderAdminUsersTable() {
         ? adminUsersCache.filter(u =>
             (u.full_name || '').toLowerCase().includes(q) ||
             (u.email || '').toLowerCase().includes(q) ||
-            (u.role || '').toLowerCase().includes(q)
+            ['ru', 'kk', 'en'].some(locale => (globalThis.NeoI18n?.t(u.role || '',locale) || u.role || '').toLowerCase().includes(q))
         )
         : adminUsersCache;
 
@@ -69,12 +69,12 @@ function renderAdminUsersTable() {
             : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700';
 
         const adminBadge = isTargetAdmin
-            ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 text-[9px] font-bold uppercase">Admin</span>`
+            ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 text-[9px] font-bold uppercase"><!--neo-i18n-->Admin<!--/neo-i18n--></span>`
             : '';
 
         const adminActionBtn = isSuperAdmin || !currentProfile?.is_super_admin
-            ? `<span class="px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-400 text-[10px] font-semibold">${isSuperAdmin ? 'Владелец' : ''}</span>`
-            : `<button type="button" data-on-click="admin-toggle-admin" data-user-id="${escapeHtml(u.user_id)}" data-make-admin="${!isTargetAdmin}" data-email="${escapeHtml(u.email)}" class="px-2 py-1 rounded-lg ${isTargetAdmin ? 'bg-rose-100 hover:bg-rose-200 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300' : 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'} font-semibold transition" title="${isTargetAdmin ? 'Забрать права админа' : 'Назначить админом'}"><!--neo-i18n-->${isTargetAdmin ? '− Админ' : '+ Админ'}<!--/neo-i18n--></button>`;
+            ? `<span class="px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-400 text-[10px] font-semibold"><!--neo-i18n-->${isSuperAdmin ? 'Владелец' : ''}<!--/neo-i18n--></span>`
+            : `<button type="button" data-on-click="admin-toggle-admin" data-user-id="${escapeHtml(u.user_id)}" data-make-admin="${!isTargetAdmin}" data-email="${escapeHtml(u.email)}" class="px-2 py-1 rounded-lg ${isTargetAdmin ? 'bg-rose-100 hover:bg-rose-200 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300' : 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'} font-semibold transition" data-neo-i18n-title="" title="${isTargetAdmin ? 'Забрать права админа' : 'Назначить админом'}"><!--neo-i18n-->${isTargetAdmin ? '− Админ' : '+ Админ'}<!--/neo-i18n--></button>`;
 
 
 
