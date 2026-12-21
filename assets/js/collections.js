@@ -4,7 +4,7 @@ globalThis.NeoCollections = (() => {
     const dialog = () => $('collections-dialog');
     let session = null, folders = [], works = [], folder = null, pending = null, busy = false;
     const teacher = () => !!currentUser && currentProfile?.role === 'Преподаватель';
-    const valid = s => session === s && privilegedSnapshotCurrent(s) && teacher() && dialog()?.open;
+    const valid = s => !!s && session === s && privilegedSnapshotCurrent(s) && teacher() && dialog() && !dialog().hidden;
     const t = key => globalThis.NeoI18n?.t(key) || key;
     function label(el, key) { NeoI18n.writeText(el,key); return el; }
     function node(tag, value, cls='') { const el=document.createElement(tag);el.className=cls;el.textContent=value;return el; }
@@ -12,15 +12,18 @@ globalThis.NeoCollections = (() => {
     function status(key) { label($('collections-status'),key); }
     function reset() {
         session=null;folders=[];works=[];folder=null;pending=null;busy=false;
-        if(dialog()?.open)dialog().close();
+        if(dialog())dialog().hidden=true;
+        $('analyzer-main')?.classList.toggle('neo-collections-active',false);
+        $('collections-open')?.removeAttribute('aria-current');
         dialog()?.removeAttribute('aria-busy');
-        for(const id of ['collections-list','collections-works']) $(id)?.replaceChildren();
-        for(const id of ['collections-name','collections-student','collections-search']) if($(id))$(id).value='';
+        for(const id of ['collections-list','collections-works','collections-current-title','collections-count','collections-save-document','collections-status']) $(id)?.replaceChildren();
+        for(const id of ['collections-name','collections-student','collections-search','collections-rename-name']) if($(id))$(id).value='';
         if($('collections-save'))$('collections-save').hidden=true;
+        if($('collections-rename-form'))$('collections-rename-form').hidden=true;
     }
     function access() {
         for(const id of ['collections-open','collections-save-result']) {const el=$(id);if(el)el.classList.toggle('hidden',!teacher());}
-        if(!teacher())reset();
+        if(!teacher() || (session&&!privilegedSnapshotCurrent(session)))reset();
     }
     async function query(q,s) {
         if(!valid(s))throw Error('stale');
@@ -45,24 +48,38 @@ globalThis.NeoCollections = (() => {
     function render() {
         const list=$('collections-list');list.replaceChildren();
         for(const f of folders){
-            const b=node('button','','collection-btn');b.type='button';b.addEventListener('click',()=>run(async s=>{folder=f.id;await load(s);}));
+            const b=node('button','','collection-folder-item');b.type='button';b.addEventListener('click',()=>run(async s=>{folder=f.id;works=[];$('collections-rename-form').hidden=true;render();await load(s);}));
             b.textContent=f.name;b.setAttribute('aria-pressed',String(folder===f.id));list.append(b);
         }
+        const selected=folders.find(f=>f.id===folder);
+        if(selected)$('collections-current-title').textContent=selected.name;
+        else label($('collections-current-title'),'Выберите или создайте папку');
+        const count=$('collections-count');
+        if(selected) {if(NeoI18n.writeMessage)NeoI18n.writeMessage(count,locale=>NeoI18n.format('Работ: {0}',[works.length],locale));else count.textContent=String(works.length);}
+        else count.textContent='';
         $('collections-save').hidden=!pending;
+        $('collections-save-submit').disabled=!selected;
+        $('collections-save-document').textContent=pending?.document_name||'';
         $('collections-folder-actions').hidden=!folder;
         const items=$('collections-works');items.replaceChildren();
         const search=$('collections-search').value.toLocaleLowerCase();
-        for(const w of works.filter(x=>(x.student_name+' '+x.document_name).toLocaleLowerCase().includes(search))){
+        const visible=works.filter(x=>(x.student_name+' '+x.document_name).toLocaleLowerCase().includes(search));
+        if(!visible.length){items.append(label(node('p','','collection-empty'),!selected?'Выберите или создайте папку':search?'Ничего не найдено':'В этой папке пока нет работ'));return;}
+        for(const w of visible){
             const row=node('div','','collection-row');const info=node('div','');
             info.append(node('strong',w.student_name),node('small',w.document_name+' · '+w.score+'% · '+new Date(w.created_at).toLocaleDateString(NeoI18n.language)));
-            row.append(info,button('Скачать работу',()=>run(async s=>{const data=await detail(s,w.id);download(data.document_name+'.txt',data.source_text);})),
-                button('Скачать отчёт',()=>run(async s=>{const data=await detail(s,w.id);download(data.document_name+'-report.txt',data.report_text);})),
-                button('Переместить',()=>run(async s=>{
-                    const target=folders.find(f=>f.name===prompt(t('Введите название папки назначения')));
-                    if(target&&target.id!==folder&&valid(s)){await query(sb.from('review_collection_items').update({collection_id:target.id}).eq('user_id',s.uid).eq('id',w.id).select('id').single(),s);await load(s);}
-                })),
-                button('Удалить',()=>run(async s=>{if(confirm(t('Удалить сохранённую работу?'))&&valid(s)){await query(sb.from('review_collection_items').delete().eq('user_id',s.uid).eq('id',w.id).select('id').single(),s);await load(s);}})));
-            items.append(row);
+            const actions=node('div','','collection-row-actions');
+            actions.append(button('Скачать работу',()=>run(async s=>{const data=await detail(s,w.id);if(valid(s))download(data.document_name+'.txt',data.source_text);})),
+                button('Скачать отчёт',()=>run(async s=>{const data=await detail(s,w.id);if(valid(s))download(data.document_name+'-report.txt',data.report_text);})));
+            const move=node('select','','');NeoI18n.writeAttr?.(move,'aria-label','Переместить');
+            const placeholder=label(node('option',''),'Переместить');placeholder.value='';move.append(placeholder);
+            for(const f of folders.filter(f=>f.id!==folder)){const option=node('option',f.name);option.value=f.id;move.append(option);}
+            move.disabled=folders.length<2;move.addEventListener('change',()=>{
+                const id=move.value;move.value='';
+                if(id&&folders.some(f=>f.id===id)&&id!==folder)void run(async s=>{await query(sb.from('review_collection_items').update({collection_id:id}).eq('user_id',s.uid).eq('id',w.id).select('id').single(),s);await load(s);});
+            });
+            const del=button('Удалить',()=>run(async s=>{if(confirm(t('Удалить сохранённую работу?'))&&valid(s)){await query(sb.from('review_collection_items').delete().eq('user_id',s.uid).eq('id',w.id).select('id').single(),s);await load(s);}}));
+            del.className+=' collection-danger';actions.append(move,del);row.append(info,actions);items.append(row);
         }
     }
     async function detail(s,id) {return query(sb.from('review_collection_items').select('document_name,source_text,report_text').eq('user_id',s.uid).eq('id',id).single(),s);}
@@ -97,19 +114,22 @@ globalThis.NeoCollections = (() => {
             if(!Number.isFinite(score)||score<0||score>100)return reset();
             pending={document_name:state.currentDocName,source_text:snap.text,report_text:generatePlainTextReport(),score:Math.round(score)};
         }
-        dialog().showModal();status('');$('collections-save').hidden=!pending;void run(load);
+        dialog().hidden=false;
+        $('analyzer-main').classList.toggle('neo-collections-active',true);
+        $('collections-open').setAttribute('aria-current','page');
+        dialog().focus?.({preventScroll:true});dialog().scrollIntoView?.({block:'start'});
+        status('');$('collections-save').hidden=!pending;void run(load);
     }
     function init() {
-        $('collections-open').addEventListener('click',()=>open());
         $('collections-save-result').addEventListener('click',()=>open(true));
-        $('collections-close').addEventListener('click',reset);
-        dialog().addEventListener('close',()=>{if(!dialog().open)reset();});
+        $('collections-close').addEventListener('click',()=>{reset();$('analyzer-main')?.focus?.();});
+        document.querySelector?.('.neo-brand')?.addEventListener('click',reset);
         $('collections-refresh').addEventListener('click',()=>run(load));
         $('collections-search').addEventListener('input',render);
         $('collections-create').addEventListener('submit',e=>{e.preventDefault();void run(async s=>{
             const name=$('collections-name').value.trim();if(!name)return;
             const row=await query(sb.from('review_collections').insert({user_id:s.uid,name}).select('id').single(),s);
-            folder=row.id;$('collections-name').value='';await load(s);
+            folder=row.id;works=[];$('collections-name').value='';await load(s);
         });});
         $('collections-save').addEventListener('submit',e=>{e.preventDefault();void run(async s=>{
             const student_name=$('collections-student').value.trim();if(!folder||!pending||!student_name)throw Error('missing folder or student');
@@ -124,10 +144,16 @@ globalThis.NeoCollections = (() => {
             }
             pending=null;$('collections-student').value='';await load(s);
         });});
-        $('collections-rename').addEventListener('click',()=>run(async s=>{
-            const name=prompt(t('Новое название папки'),folders.find(f=>f.id===folder)?.name)?.trim();
-            if(name&&valid(s)){await query(sb.from('review_collections').update({name}).eq('user_id',s.uid).eq('id',folder).select('id').single(),s);await load(s);}
-        }));
+        $('collections-rename').addEventListener('click',()=>{
+            if(!valid(session)||busy||!folder)return;
+            $('collections-rename-form').hidden=false;$('collections-rename-name').value=folders.find(f=>f.id===folder)?.name||'';$('collections-rename-name').focus?.();
+        });
+        $('collections-rename-cancel').addEventListener('click',()=>{$('collections-rename-form').hidden=true;});
+        $('collections-rename-form').addEventListener('submit',e=>{e.preventDefault();void run(async s=>{
+            const name=$('collections-rename-name').value.trim();if(!name||!folder)return;
+            await query(sb.from('review_collections').update({name}).eq('user_id',s.uid).eq('id',folder).select('id').single(),s);
+            $('collections-rename-form').hidden=true;await load(s);
+        });});
         $('collections-delete').addEventListener('click',()=>run(async s=>{
             if(confirm(t('Удалить папку? Сначала удалите или переместите работы.'))&&valid(s)){await query(sb.from('review_collections').delete().eq('user_id',s.uid).eq('id',folder).select('id').single(),s);await load(s);}
         }));
@@ -152,6 +178,6 @@ globalThis.NeoCollections = (() => {
         }));
         access();
     }
-    return {init,reset,access,zip};
+    return {init,reset,access,open,zip};
 })();
 globalThis.NeoCollections.init();

@@ -29,3 +29,16 @@ test('archive entry points and styles are present; folder deletion is non-cascad
  assert.match(sql,/foreign key \(user_id,collection_id\).*on delete no action/);
  assert.equal((sql.match(/enable row level security/g)||[]).length,2);
 });
+test('collections is a dedicated teacher navigation section, not a media drawer or modal',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+ const nav=html.match(/<nav id="neo-sidebar"[\s\S]*?<\/nav>/)[0];
+ const media=html.match(/<aside id="neo-library-panel"[\s\S]*?<\/aside>/)[0];
+ assert.ok(nav.includes('id="collections-open"'));
+ assert.ok(!media.includes('collections-open'));
+ assert.match(html,/<section id="collections-dialog"[^>]*hidden/);
+ assert.ok(!html.includes('<dialog id="collections-dialog"'));
+ const css=fs.readFileSync(path.join(__dirname,'../assets/css/site.css'),'utf8');
+ assert.match(css,/#analyzer-main.neo-collections-active > :not\(#collections-dialog\)/);
+ assert.match(src,/move\.addEventListener\('change'/);
+ assert.match(src,/collections-rename-form/);
+});

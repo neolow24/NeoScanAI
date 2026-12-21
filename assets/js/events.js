@@ -72,6 +72,7 @@ const uiActions = Object.freeze({
     'open-promo-area': () => openAccountEntry('cab-promo-section'),
     'navigate-analysis': () => navigateWorkspace('analyzer-main'),
     'navigate-library': () => navigateWorkspace('neo-library-panel'),
+    'open-collections': () => globalThis.NeoCollections?.open(),
     'open-settings-modal': () => openSettingsModal(),
     'open-share-modal': () => openShareModal(),
     'open-student-submit-modal': () => openStudentSubmitModal(),

@@ -2,6 +2,7 @@
 function navigateWorkspace(id) {
     const target = document.getElementById(id);
     if (!target || document.getElementById('main-header').classList.contains('hidden')) return;
+    globalThis.NeoCollections?.reset();
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: 'start' });
 }
@@ -40,6 +41,9 @@ function navigateWorkspace(id) {
     });
     // Student focus mode hides the whole header, including the rail.
     new MutationObserver(() => {
-        if (header.classList.contains('hidden') && toggle.getAttribute('aria-expanded') === 'true') setExpanded(false);
+        if (header.classList.contains('hidden')) {
+            globalThis.NeoCollections?.reset();
+            if (toggle.getAttribute('aria-expanded') === 'true') setExpanded(false);
+        }
     }).observe(header, { attributes: true, attributeFilter: ['class'] });
 })();
