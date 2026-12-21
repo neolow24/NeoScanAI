@@ -70,6 +70,11 @@ globalThis.NeoCollections = (() => {
             folders=nextFolders;folder=nextFolder;works=nextWorks;stale=false;render();controls();
         }
     }
+    async function refreshAfterMutation(s, requested, success, refreshFailure) {
+        try {await load(s,requested);}
+        catch {return refreshFailure;}
+        return success;
+    }
     function render() {
         const list=$('collections-list');list.replaceChildren();
         for(const f of folders){
@@ -104,9 +109,9 @@ globalThis.NeoCollections = (() => {
             for(const f of folders.filter(f=>f.id!==folder)){const option=node('option',f.name);option.value=f.id;move.append(option);}
             move.disabled=folders.length<2;if(move.dataset)move.dataset.collectionUnavailable=String(move.disabled);move.addEventListener('change',()=>{
                 const id=move.value;move.value='';
-                if(id&&folders.some(f=>f.id===id)&&id!==folder)void run(async s=>{await query(sb.from('review_collection_items').update({collection_id:id}).eq('user_id',s.uid).eq('id',w.id).select('id').single(),s);await load(s);});
+                if(id&&folders.some(f=>f.id===id)&&id!==folder)void run(async s=>{await query(sb.from('review_collection_items').update({collection_id:id}).eq('user_id',s.uid).eq('id',w.id).select('id').single(),s);return refreshAfterMutation(s,folder,'Работа перемещена.','Работа перемещена. Не удалось обновить список.');});
             });
-            const del=button('Удалить',()=>run(async s=>{if(confirm(t('Удалить сохранённую работу?'))&&valid(s)){await query(sb.from('review_collection_items').delete().eq('user_id',s.uid).eq('id',w.id).select('id').single(),s);await load(s);}}));
+            const del=button('Удалить',()=>run(async s=>{if(confirm(t('Удалить сохранённую работу?'))&&valid(s)){await query(sb.from('review_collection_items').delete().eq('user_id',s.uid).eq('id',w.id).select('id').single(),s);return refreshAfterMutation(s,folder,'Работа удалена.','Работа удалена. Не удалось обновить список.');}}));
             del.className+=' collection-danger';actions.append(move,del);row.append(info,actions);items.append(row);
         }
     }
@@ -158,7 +163,7 @@ globalThis.NeoCollections = (() => {
         $('collections-create').addEventListener('submit',e=>{e.preventDefault();void run(async s=>{
             const name=$('collections-name').value.trim();if(!name)return;
             const row=await query(sb.from('review_collections').insert({user_id:s.uid,name}).select('id').single(),s);
-            $('collections-name').value='';await load(s,row.id);
+            $('collections-name').value='';return refreshAfterMutation(s,row.id,'Папка создана.','Папка создана. Не удалось обновить список.');
         });});
         $('collections-save').addEventListener('submit',e=>{e.preventDefault();void run(async s=>{
             const student_name=$('collections-student').value.trim();if(!folder||!pending||!student_name)throw Error('missing folder or student');
@@ -191,12 +196,12 @@ globalThis.NeoCollections = (() => {
         $('collections-rename-form').addEventListener('submit',e=>{e.preventDefault();void run(async s=>{
             const name=$('collections-rename-name').value.trim();if(!name||!folder)return;
             await query(sb.from('review_collections').update({name}).eq('user_id',s.uid).eq('id',folder).select('id').single(),s);
-            $('collections-rename-form').hidden=true;await load(s);
+            $('collections-rename-form').hidden=true;return refreshAfterMutation(s,folder,'Папка переименована.','Папка переименована. Не удалось обновить список.');
         });});
         $('collections-delete').addEventListener('click',()=>run(async s=>{
             if(!folder)return;
             if(works.length)return 'Сначала переместите или удалите работы из папки.';
-            if(confirm(t('Удалить папку? Сначала удалите или переместите работы.'))&&valid(s)){await query(sb.from('review_collections').delete().eq('user_id',s.uid).eq('id',folder).select('id').single(),s);await load(s);}
+            if(confirm(t('Удалить папку? Сначала удалите или переместите работы.'))&&valid(s)){await query(sb.from('review_collections').delete().eq('user_id',s.uid).eq('id',folder).select('id').single(),s);return refreshAfterMutation(s,folder,'Папка удалена.','Папка удалена. Не удалось обновить список.');}
         }));
         $('collections-zip').addEventListener('click',()=>run(async s=>{
             if(!folder)return;

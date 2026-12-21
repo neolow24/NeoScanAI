@@ -220,3 +220,65 @@ test('QA-005–006: visible row Delete and date update on locale switch; user fi
         assert.ok(detail().includes(new Date('2026-12-21T12:00:00Z').toLocaleDateString(lang)),detail());
     }
 });
+
+// Confirmed mutations and list synchronization are distinct outcomes. Never
+// ask the teacher to repeat an operation which was already acknowledged.
+test('QA-007: confirmed folder creation survives a subsequent metadata failure',async()=>{
+    const f=fixture();await f.open(false);
+    f.behavior.fail=r=>metadata(r)?'before':null;
+    f.get('collections-name').value='Class new';f.get('collections-create').submit();await tick();
+    assert.equal(f.data.review_collections.filter(r=>r.name==='Class new').length,1);
+    assert.equal(f.status(),'Папка создана. Не удалось обновить список.');
+    assert.equal(f.get('collections-name').value,'');
+    assert.equal(f.get('collections-rename').disabled,true);
+    f.behavior.fail=()=>null;await f.refresh();
+    assert.ok(f.get('collections-list').children.some(el=>el.textContent==='Class new'));
+    assert.equal(f.requests.filter(r=>r.table==='review_collections'&&r.operation==='insert').length,1);
+});
+test('QA-007: confirmed folder rename survives a subsequent metadata failure',async()=>{
+    const f=fixture({works:[item('x')]});await f.open(false);
+    f.get('collections-rename').click();f.get('collections-rename-name').value='Class renamed';
+    f.behavior.fail=r=>metadata(r)?'before':null;f.get('collections-rename-form').submit();await tick();
+    assert.equal(f.data.review_collections.find(r=>r.id==='A').name,'Class renamed');
+    assert.equal(f.status(),'Папка переименована. Не удалось обновить список.');
+    assert.equal(f.get('collections-rename-form').hidden,true);
+    assert.equal(f.get('collections-delete').disabled,true);
+    f.behavior.fail=()=>null;await f.refresh();
+    assert.equal(f.get('collections-current-title').textContent,'Class renamed');
+    assert.equal(f.requests.filter(r=>r.table==='review_collections'&&r.operation==='update').length,1);
+});
+test('QA-007: confirmed empty folder deletion survives a subsequent metadata failure',async()=>{
+    const f=fixture();await f.open(false);
+    f.behavior.fail=r=>metadata(r)?'before':null;f.get('collections-delete').click();await tick();
+    assert.ok(!f.data.review_collections.some(r=>r.id==='A'));
+    assert.equal(f.status(),'Папка удалена. Не удалось обновить список.');
+    assert.equal(f.get('collections-zip').disabled,true);
+    f.behavior.fail=()=>null;await f.refresh();
+    assert.equal(f.get('collections-current-title').textContent,'Class B');
+    assert.equal(f.get('collections-list').children.length,1);
+    assert.equal(f.requests.filter(r=>r.table==='review_collections'&&r.operation==='delete').length,1);
+});
+test('QA-007: confirmed work move survives a subsequent metadata failure',async()=>{
+    const f=fixture({works:[item('x')]});await f.open(false);
+    const move=f.walk(f.get('collections-works')).find(el=>el.tagName==='SELECT');assert.ok(move);
+    move.value='B';
+    f.behavior.fail=r=>metadata(r)?'before':null;move.handlers.change();await tick();
+    assert.equal(f.data.review_collection_items[0].collection_id,'B');
+    assert.equal(f.status(),'Работа перемещена. Не удалось обновить список.');
+    assert.equal(f.get('collections-export').disabled,true);
+    f.behavior.fail=()=>null;await f.refresh();
+    assert.doesNotMatch(f.get('collections-works').textContent,/Student x/);
+    await f.select('Class B');assert.match(f.get('collections-works').textContent,/Student x/);
+    assert.equal(f.requests.filter(r=>r.table==='review_collection_items'&&r.operation==='update').length,1);
+});
+test('QA-007: confirmed work deletion survives a subsequent metadata failure',async()=>{
+    const f=fixture({works:[item('x')]});await f.open(false);
+    const del=f.walk(f.get('collections-works')).find(el=>el.tagName==='BUTTON'&&el.textContent==='Удалить');assert.ok(del);
+    f.behavior.fail=r=>metadata(r)?'before':null;del.click();await tick();
+    assert.equal(f.data.review_collection_items.length,0);
+    assert.equal(f.status(),'Работа удалена. Не удалось обновить список.');
+    assert.equal(f.get('collections-export').disabled,true);
+    f.behavior.fail=()=>null;await f.refresh();
+    assert.doesNotMatch(f.get('collections-works').textContent,/Student x/);
+    assert.equal(f.requests.filter(r=>r.table==='review_collection_items'&&r.operation==='delete').length,1);
+});
