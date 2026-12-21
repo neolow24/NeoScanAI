@@ -61,3 +61,14 @@ test('outside focus and student focus mode close menu; hidden workspace cannot b
     h.header.classList.toggle('hidden',false);vm.runInContext("navigateWorkspace('neo-library-panel')",h.ctx);
     assert.equal(h.nodes['neo-library-panel'].scrolled,true);assert.equal(h.nodes['neo-library-panel'].focused,true);
 });
+test('the menu toggle belongs to the full-height sidebar and locale is grouped with credits',()=>{
+    const nav=html.match(/<nav id="neo-sidebar"[\s\S]*?<\/nav>/)[0];
+    assert.ok(nav.includes('id="neo-menu-toggle"'));
+    const actions=html.match(/<div class="neo-header-actions">[\s\S]*?<\/button>/)[0];
+    assert.ok(actions.includes('data-neo-language'));
+    assert.ok(actions.includes('id="header-credits-badge"'));
+    const css=fs.readFileSync(root+'/assets/css/site.css','utf8');
+    assert.match(css,/#neo-sidebar\s*\{[^}]*position:\s*fixed;\s*top:\s*0;/);
+    assert.match(css,/#neo-menu-toggle\[aria-expanded="true"\][^\n]*rotate\(45deg\)/);
+    assert.match(css,/\.neo-nav-backdrop\[hidden\]\s*\{[^}]*pointer-events:\s*none/);
+});

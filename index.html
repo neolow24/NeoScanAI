@@ -33,7 +33,7 @@
 
     <!-- Конфигурация Tailwind CSS и светлой/темной темы -->
     <script src="assets/js/theme.js"></script>
-    <link rel="stylesheet" href="assets/css/site.css?v=collections-v1">
+    <link rel="stylesheet" href="assets/css/site.css?v=unified-sidebar-v1">
     <link rel="stylesheet" href="assets/assignment-document.css?v=2">
 </head>
 <body class="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 dark:bg-obsidian-bg dark:text-zinc-100 transition-colors duration-200 selection:bg-indigo-100 selection:text-indigo-900 dark:selection:bg-indigo-500/30 dark:selection:text-indigo-200">
@@ -46,20 +46,22 @@
     ===================================================================== -->
     <header id="main-header" class="sticky top-0 z-30 bg-white dark:bg-obsidian-bg border-b border-[#E2E8F0] dark:border-obsidian-border">
         <div class="neo-header">
-            <button type="button" id="neo-menu-toggle" aria-expanded="false" aria-controls="neo-sidebar" aria-label="Раскрыть меню" title="Раскрыть меню">
-                <span class="neo-hamburger" aria-hidden="true"><span></span><span></span><span></span></span>
-            </button>
-            <div class="neo-language-control"><span class="neo-language-icon" aria-hidden="true"><i data-lucide="globe"></i></span><select class="neo-language-select" data-neo-language aria-label="Язык интерфейса" title="Язык интерфейса"><option value="kk" lang="kk">Қазақша</option><option value="ru" lang="ru" selected>Русский</option><option value="en" lang="en">English</option></select></div>
             <a href="#analyzer-main" class="neo-brand" aria-label="NeoScanAI — к анализу">
                 <span class="neo-brand-mark"><i data-lucide="shield-check" class="w-5 h-5" aria-hidden="true"></i></span>
                 <span>NeoScan<span class="neo-brand-ai">AI</span></span>
             </a>
+            <div class="neo-header-actions">
+            <div class="neo-language-control"><span class="neo-language-icon" aria-hidden="true"><i data-lucide="globe"></i></span><select class="neo-language-select" data-neo-language aria-label="Язык интерфейса" title="Язык интерфейса"><option value="kk" lang="kk">Қазақша</option><option value="ru" lang="ru" selected>Русский</option><option value="en" lang="en">English</option></select></div>
             <button data-on-click="open-account-entry" id="header-credits-badge" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:text-amber-300 dark:border-amber-500/30 transition" title="Создайте аккаунт и получите 50 бесплатных кредитов">
                     <span id="header-credits-text" class="font-mono">Гость (0 кред.)</span>
                 </button>
+            </div>
         </div>
         <button type="button" class="neo-nav-backdrop" id="neo-nav-backdrop" aria-label="Закрыть меню" tabindex="-1" hidden></button>
         <nav id="neo-sidebar" aria-label="Основная навигация">
+            <button type="button" id="neo-menu-toggle" aria-expanded="false" aria-controls="neo-sidebar" aria-label="Раскрыть меню" title="Раскрыть меню">
+                <span class="neo-hamburger" aria-hidden="true"><span></span><span></span><span></span></span>
+            </button>
             <div class="neo-nav-top">
                 <button type="button" class="neo-nav-item" data-on-click="navigate-analysis" title="Анализ"><i data-lucide="scan-text" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Анализ</span></button>
                 <button type="button" class="neo-nav-item" data-on-click="navigate-library" title="Медиатека"><i data-lucide="folder-open" class="neo-nav-icon" aria-hidden="true"></i><span class="neo-nav-label">Медиатека</span></button>
