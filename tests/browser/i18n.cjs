@@ -25,12 +25,12 @@ await page.locator('#defense-input-0').evaluate(e=>e.value='Проверить �
 await select.selectOption('en');assert.equal(await page.locator('html').getAttribute('lang'),'en');
 assert.equal(await page.locator('#defense-input-0').inputValue(),'Проверить ответ');
 assert.equal(await page.locator('#defense-input-0').getAttribute('placeholder'),'Enter the author\'s answer to assess understanding...');
-assert.equal(await page.locator('[data-on-click="check-author-answer"]').first().textContent(),'Check answer');
+assert.equal(await page.locator('[data-on-click="check-author-answer"]').first().textContent(),'Show recommendations');
 assert.ok((await page.locator('#author-defense-container').textContent()).includes('Проверить на ИИ'));
 await page.evaluate(()=>showToast('Сохранено в Медиатеку аккаунта: «Проверить ответ»','success'));
 assert.ok((await page.locator('#toast-container').textContent()).includes('Saved to account library: “Проверить ответ”'));
 await select.selectOption('ru');
-assert.equal(await page.locator('[data-on-click="check-author-answer"]').first().textContent(),'Проверить ответ');
+assert.equal(await page.locator('[data-on-click="check-author-answer"]').first().textContent(),'Показать рекомендации');
 await select.selectOption('en');await page.reload();await page.waitForFunction(()=>window.NeoI18n);
 assert.equal(await page.locator('html').getAttribute('lang'),'en');
 await page.evaluate(()=>enterStudentFocusMode());
