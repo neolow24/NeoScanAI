@@ -1,0 +1,222 @@
+// Functional regression tests for the separate collections workspace.
+// All accounts, folder names, works, and database responses here are synthetic.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const source = name => fs.readFileSync(path.join(__dirname, '../assets/js/', name), 'utf8');
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+function fixture({folders, works = []} = {}) {
+    const ids = new Map(), downloads = [], spreadsheets = [], requests = [], urls = new Map();
+    let sequence = 0, urlSequence = 0;
+    const owner = 'synthetic-teacher';
+    const data = {
+        review_collections: folders || [{id:'A',user_id:owner,name:'Class A'}, {id:'B',user_id:owner,name:'Class B'}],
+        review_collection_items: works
+    };
+    const behavior = {fail: () => null};
+    class El {
+        constructor(tag='div') {
+            this.nodeType = 1; this.tagName = tag.toUpperCase(); this.childNodes = [];
+            this.attrs = {}; this.handlers = {}; this.value = ''; this.hidden = false; this.disabled = false;
+            const classes = new Set();
+            this.classList = {toggle(k,v){ if (v) classes.add(k); else classes.delete(k); }, contains:k=>classes.has(k)};
+        }
+        get children(){return this.childNodes.filter(n=>n.nodeType===1);}
+        get firstChild(){return this.childNodes[0] || null;}
+        get textContent(){return this.childNodes.map(n=>n.nodeType===3?n.data:n.textContent).join('');}
+        set textContent(s){this.replaceChildren(); if(String(s)) this.append({nodeType:3,data:String(s)});}
+        append(...nodes){for(const n of nodes){n.parentElement=this;this.childNodes.push(n);}}
+        appendChild(n){this.append(n);return n;}
+        replaceChildren(...nodes){this.childNodes=[];this.append(...nodes);}
+        setAttribute(k,v){this.attrs[k]=String(v);}
+        removeAttribute(k){delete this.attrs[k];}
+        getAttribute(k){return this.attrs[k]??null;}
+        hasAttribute(k){return Object.hasOwn(this.attrs,k);}
+        closest(){return null;}
+        addEventListener(type,fn){this.handlers[type]=fn;}
+        click(){if(this.disabled||this.hidden||this.parentElement?.hidden)return;if(this.download)downloads.push({name:this.download,blob:urls.get(this.href)});else this.handlers.click?.({target:this});}
+        submit(){this.handlers.submit?.({preventDefault(){}});}
+        focus(){}
+        scrollIntoView(){}
+    }
+    const html = new El('html');
+    const get = id => {if(!ids.has(id)){const el=new El();ids.set(id,el);html.append(el);}return ids.get(id);};
+    // Attach controls to their actual structural containers so hidden/disabled
+    // collective actions are reflected by mocked clicks.
+    for(const id of ['collections-zip','collections-export','collections-rename','collections-delete']){
+        const ctl=get(id);html.childNodes.splice(html.childNodes.indexOf(ctl),1);get('collections-folder-actions').append(ctl);
+    }
+    function walk(n) {return [n,...(n.childNodes||[]).flatMap(walk)];}
+    const document = {documentElement:html,getElementById:get,createElement:t=>new El(t),
+        querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},
+        createTreeWalker(root,mask){const nodes=walk(root).slice(1).filter(n=>mask&({1:1,3:4,8:128}[n.nodeType]));let i=-1;return {nextNode(){return nodes[++i]??null;},get currentNode(){return nodes[i];}};}
+    };
+    function from(table) {
+        const request={table,operation:'select',filters:[],orders:[],fields:'*',range:null,limit:null,payload:null,single:false};
+        const q={
+            select(fields='*'){request.fields=fields;return q;},
+            eq(k,v){request.filters.push([k,v]);return q;},
+            order(k,options={}){request.orders.push([k,options.ascending!==false]);return q;},
+            limit(n){request.limit=n;return q;},
+            range(start,end){request.range=[start,end];return q;},
+            insert(row){request.operation='insert';request.payload=structuredClone(row);return q;},
+            update(row){request.operation='update';request.payload=structuredClone(row);return q;},
+            delete(){request.operation='delete';return q;},
+            single(){request.single=true;return q;},
+            maybeSingle(){request.single=true;return q;},
+            then(resolve,reject){
+                return Promise.resolve().then(()=>{
+                    requests.push(structuredClone(request));
+                    const issue=behavior.fail(request);
+                    if(issue==='before')return {data:null,error:{message:'Synthetic request failed'}};
+                    const rows=data[table];
+                    let result=rows.filter(row=>request.filters.every(([k,v])=>row[k]===v));
+                    if(request.operation==='insert'){
+                        const row={id:'folder-'+(++sequence),created_at:'2026-12-21T12:00:00Z',...request.payload};
+                        if(rows.some(r=>r.id===row.id))return {data:null,error:{message:'Synthetic duplicate'}};
+                        rows.push(row);result=[row];
+                    }
+                    if(request.operation==='update')result.forEach(r=>Object.assign(r,request.payload));
+                    if(request.operation==='delete')result.forEach(r=>rows.splice(rows.indexOf(r),1));
+                    result.sort((a,b)=>{for(const [key,asc] of request.orders){const x=String(a[key]),y=String(b[key]);if(x!==y)return (asc?1:-1)*(x<y?-1:1);}return 0;});
+                    if(request.range)result=result.slice(request.range[0],request.range[1]+1);
+                    if(request.limit!==null)result=result.slice(0,request.limit);
+                    // Emulate an API ceiling so the tests detect truncated metadata.
+                    result=result.slice(0,1000);
+                    if(request.fields!=='*')result=result.map(row=>Object.fromEntries(request.fields.split(',').map(k=>[k.trim(),row[k.trim()]])));
+                    if(issue==='after')return {data:null,error:{message:'Synthetic response lost'}};
+                    return {data:request.single?result[0]??null:result,error:null};
+                }).then(resolve,reject);
+            }
+        };return q;
+    }
+    const ctx=vm.createContext({document,currentUser:{id:owner},currentProfile:{role:'Преподаватель'},
+        privilegedSnapshot:()=>({uid:owner}),privilegedSnapshotCurrent:()=>true,
+        state:{lastReport:{aiProbability:24},lastAnalyzedText:'synthetic work',currentDocName:'sample.cpp'},
+        documentSnapshot:()=>({text:'synthetic work'}),documentSnapshotCurrent:()=>true,
+        generatePlainTextReport:()=>'synthetic report',
+        crypto:{randomUUID:()=> 'work-'+(++sequence)},sb:{from},Blob,TextEncoder,
+        URL:{createObjectURL(blob){const k='blob:'+ ++urlSequence;urls.set(k,blob);return k;},revokeObjectURL(){}},
+        setTimeout(){},confirm:()=>true,localStorage:{getItem:()=>null,setItem(){}},
+        MutationObserver:class{observe(){}},NodeFilter:{SHOW_ELEMENT:1,SHOW_TEXT:4,SHOW_COMMENT:128},addEventListener(){},
+        XLSX:{utils:{book_new:()=>({}),aoa_to_sheet:rows=>rows,book_append_sheet:(book,sheet)=>{book.sheet=sheet;}},
+            writeFile:(book,name)=>spreadsheets.push({book,name})}
+    });
+    ctx.window=ctx;
+    vm.runInContext(source('i18n-catalog.js'),ctx);vm.runInContext(source('i18n.js'),ctx);
+    vm.runInContext(source('collections.js'),ctx);
+    const select=async name=>{const el=get('collections-list').children.find(el=>el.textContent===name);assert.ok(el,name);el.click();await tick();};
+    const open=async save=>{ctx.NeoCollections.open(save);await tick();};
+    const submit=async name=>{get('collections-student').value=name;get('collections-save').submit();await tick();};
+    const refresh=async()=>{get('collections-refresh').click();await tick();};
+    const status=()=>get('collections-status').textContent;
+    return {ctx,get,data,behavior,requests,downloads,spreadsheets,select,open,submit,refresh,status,walk,owner};
+}
+const metadata = r=>r.table==='review_collection_items'&&r.operation==='select'&&r.fields.includes('document_name')&&r.fields.includes('created_at');
+const writes = f=>f.requests.filter(r=>r.table==='review_collection_items'&&r.operation==='insert');
+const item = (id,collection_id='A',source_text='synthetic text')=>({
+    id,user_id:'synthetic-teacher',collection_id,student_name:'Student '+id,document_name:'Закрыть',score:24,
+    created_at:'2026-12-21T12:00:00Z',source_text,report_text:'synthetic report'
+});
+
+test('QA-001: failed refresh preserves a coherent snapshot and blocks stale folder actions',async()=>{
+    const f=fixture({works:[item('a')]});await f.open(false);
+    assert.equal(f.get('collections-current-title').textContent,'Class A');
+    f.data.review_collections.shift();
+    f.behavior.fail=r=>metadata(r)?'before':null;await f.refresh();
+    assert.equal(f.get('collections-current-title').textContent,'Class A');
+    assert.match(f.get('collections-works').textContent,/Student a/);
+    assert.ok(f.status());
+    const before=f.requests.length;
+    f.get('collections-rename').click();f.get('collections-zip').click();
+    await tick();
+    assert.equal(f.requests.length,before,'stale controls must not fetch/modify the newly selected folder');
+    assert.ok(f.get('collections-rename-form').hidden,'rename must not open for stale state');
+    f.behavior.fail=()=>null;await f.refresh();
+    assert.equal(f.get('collections-current-title').textContent,'Class B');
+    f.get('collections-rename').click();assert.equal(f.get('collections-rename-name').value,'Class B');
+});
+test('QA-001: failure while switching folders leaves the prior rendered snapshot intact',async()=>{
+    const f=fixture({works:[item('a')]});await f.open(false);
+    f.behavior.fail=r=>metadata(r)?'before':null;
+    await f.select('Class B');
+    assert.equal(f.get('collections-current-title').textContent,'Class A');
+    assert.match(f.get('collections-works').textContent,/Student a/);
+});
+test('QA-002: a definitively absent failed save can be corrected and retried with the same ID',async()=>{
+    const f=fixture();await f.open(true);
+    f.behavior.fail=r=>r.operation==='insert'&&r.table==='review_collection_items'?'before':null;
+    await f.submit('Student typo');
+    assert.equal(f.data.review_collection_items.length,0);assert.equal(writes(f).length,1);
+    const id=writes(f)[0].payload.id;
+    f.behavior.fail=()=>null;await f.select('Class B');await f.submit('Student corrected');
+    assert.equal(f.data.review_collection_items.length,1);
+    assert.equal(f.data.review_collection_items[0].id,id);
+    assert.equal(f.data.review_collection_items[0].student_name,'Student corrected');
+    assert.equal(f.data.review_collection_items[0].collection_id,'B');
+    assert.equal(f.get('collections-save').hidden,true);
+});
+test('QA-002: an earlier committed write with lost response is recognized, not duplicated after a correction',async()=>{
+    const f=fixture();await f.open(true);
+    f.behavior.fail=r=>r.table==='review_collection_items'&&(r.operation==='insert'?'after':r.single?'before':null);
+    await f.submit('Student original');
+    assert.equal(f.data.review_collection_items.length,1);
+    f.behavior.fail=()=>null;await f.select('Class B');await f.submit('Student corrected');
+    assert.equal(f.data.review_collection_items.length,1);
+    assert.equal(f.data.review_collection_items[0].student_name,'Student original');
+    assert.equal(f.data.review_collection_items[0].collection_id,'A');
+    assert.equal(f.get('collections-save').hidden,true,'confirmed earlier save should terminate pending submission');
+    assert.ok(f.status(),'the UI must disclose the earlier committed save');
+});
+test('QA-003: confirmed save hides the form despite a subsequent metadata refresh failure',async()=>{
+    const f=fixture();await f.open(true);
+    f.behavior.fail=r=>metadata(r)?'before':null;await f.submit('Student test');
+    assert.equal(f.data.review_collection_items.length,1);
+    assert.equal(f.get('collections-save').hidden,true);
+    assert.ok(f.status());
+    assert.notEqual(f.status(),'Не удалось выполнить операцию. Обновите список.','confirmed save should have distinct status');
+    f.behavior.fail=()=>null;await f.refresh();
+    assert.match(f.get('collections-works').textContent,/Student test/);
+});
+test('QA-004: all metadata is loaded in ordered pages, counted accurately, and exported to Excel',async()=>{
+    const works=Array.from({length:1001},(_,i)=>item(String(i).padStart(4,'0')));
+    const folders=Array.from({length:501},(_,i)=>({id:i===0?'A':'folder-'+i,name:'Class '+String(i).padStart(4,'0'),user_id:'synthetic-teacher'}));
+    const f=fixture({works,folders});await f.open(false);
+    assert.equal(f.get('collections-list').children.length,501);
+    assert.match(f.get('collections-count').textContent,/1[\s,.]?001/);
+    assert.equal(f.get('collections-works').children.length,1001);
+    assert.equal(new Set(f.get('collections-works').children.map(row=>row.children[0].children[0].textContent)).size,1001);
+    const pages=f.requests.filter(metadata);
+    assert.ok(pages.length>1);assert.ok(pages.every(p=>p.range&&p.orders.some(([key])=>key==='id')));
+    f.get('collections-export').click();await tick();
+    assert.equal(f.spreadsheets.length,1);
+    assert.equal(f.spreadsheets[0].book.sheet.length,1002);
+});
+test('QA-004: ZIP reports the 500-work limit without silently exporting a partial archive',async()=>{
+    const f=fixture({works:Array.from({length:501},(_,i)=>item(String(i)))});await f.open(false);
+    f.get('collections-zip').click();await tick();
+    assert.equal(f.downloads.length,0);assert.match(f.status(),/500/);
+});
+test('QA-004: ZIP explicitly reports the 32 MiB archive limit',async()=>{
+    const large='x'.repeat(3999999);
+    const f=fixture({works:Array.from({length:9},(_,i)=>item(String(i),'A',large))});await f.open(false);
+    f.get('collections-zip').click();await tick();
+    assert.equal(f.downloads.length,0);assert.match(f.status(),/32/);
+});
+test('QA-005–006: visible row Delete and date update on locale switch; user filename remains literal',async()=>{
+    const f=fixture({works:[item('a')]});await f.open(false);
+    const row=f.get('collections-works').children[0];
+    const buttons=f.walk(row).filter(el=>el.tagName==='BUTTON');
+    const del=buttons.find(el=>el.textContent==='Удалить');assert.ok(del);
+    const detail=()=>f.get('collections-works').children[0].children[0].textContent;
+    for(const [lang,translated] of [['en','Delete'],['kk','Жою'],['ru','Удалить']]){
+        f.ctx.NeoI18n.setLanguage(lang);
+        const liveRow=f.get('collections-works').children[0];
+        assert.ok(f.walk(liveRow).some(el=>el.tagName==='BUTTON'&&el.textContent===translated),translated);
+        assert.match(detail(),/Закрыть/);
+        assert.ok(detail().includes(new Date('2026-12-21T12:00:00Z').toLocaleDateString(lang)),detail());
+    }
+});

@@ -259,6 +259,7 @@ html.dark .neo-collections-page select { color-scheme:dark; }
 #collections-status:not(:empty) {font-size:12px;color:#b45309;padding:8px 0;}
 html.dark #collections-status:not(:empty) {color:#fbbf24;}
 #collections-dialog[aria-busy=true] {cursor:progress;}
+.neo-collections-page button:disabled,.neo-collections-page input:disabled,.neo-collections-page select:disabled {opacity:.55;cursor:not-allowed;}
 #collections-open[aria-current=page] {background:var(--neo-nav-hover);color:var(--neo-nav-accent);}
 @media(max-width:850px) { .collections-layout {grid-template-columns:minmax(0,1fr);gap:12px;} .collections-folder-list {max-height:200px;} .collections-folders,.collections-content {padding:14px;} }
 @media(max-width:480px) { .collections-content-head,.collection-row-actions {align-items:stretch;} .collection-row-actions {width:100%;} .collection-row-actions select {max-width:100%;flex:1 1 110px;} .collection-row-actions button {flex:1 1 auto;} }
