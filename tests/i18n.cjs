@@ -145,3 +145,31 @@ test('local generated explanations and questions translate across code and essay
   assert.equal(JSON.stringify(report),original);
  }
 });
+
+test('local fallback words translate, while original keywords remain unchanged',()=>{
+ const {ctx,api}=createFixture();
+ vm.runInContext(source('analysis-core.js'),ctx);
+ const fallback=vm.runInContext("buildReverseQA([{text:'Short text. Small words. One more.',status:'human'}],false)[0]",ctx);
+ const original=vm.runInContext("buildReverseQA([{text:'алгоритмическое мышление',status:'human'}],false)[0]",ctx);
+ assert.match(api.t(fallback.prompt,'en'),/algorithmic thinking/);
+ assert.match(api.t(fallback.prompt,'kk'),/Алгоритмдік ойлау/);
+ assert.match(api.t(original.prompt,'en'),/алгоритмическое, мышление/);
+ const q=vm.runInContext("generateDefenseQuestions('one two six five one two six five one two six five',false)[0]",ctx);
+ assert.match(api.t(q.target,'en'),/Main point/);
+ assert.match(api.t(q.question,'kk'),/негізгі ойын/);
+});
+test('hybrid summaries localize only system wording, retaining the provider text and numbers',()=>{
+ const {ctx}=createFixture();
+ ctx.state={defenseRotation:0};
+ vm.runInContext(source('analysis-core.js'),ctx);
+ vm.runInContext(source('results.js'),ctx);
+ const actual=vm.runInContext(`(()=>{
+  const r=reconcileExternalReport({aiProbability:60,verdictSummary:'Закрыть',segments:[{text:'int main() { return 0; }',score:60}]},'int main() { return 0; }');
+  const raw=JSON.stringify(r);
+  return [localizedReportSummary(r,'en'),localizedReportSummary(r,'kk'),localizedReportSummary(r,'ru'),resultReasonText(r.segments[0],'en'),JSON.stringify(r)===raw];
+ })()`,ctx);
+ assert.match(actual[0],/^\[Hybrid: Cloud 60% .*\] Закрыть$/);
+ assert.match(actual[1],/^\[Гибрид: бұлт 60% .*\] Закрыть$/);
+ assert.match(actual[2],/^\[Гибрид: Облако 60% .*\] Закрыть$/);
+ assert.equal(actual[3],'Cloud model assessment');assert.equal(actual[4],true);
+});

@@ -38,7 +38,10 @@ function setShareUrlMode(mode) {
     const restricted=restrictedDocumentExport();
     if(restricted&&mode==='analysis'){mode='site';showToast('Ссылки на работы учеников отключены. Можно поделиться сайтом.','warning');}
     document.getElementById('share-mode-analysis').disabled=restricted;
-    document.getElementById('share-mode-analysis').title=restricted?'Работы учеников нельзя публиковать по ссылке':'';
+    const shareModeButton=document.getElementById('share-mode-analysis');
+    const shareTitle=restricted?'Работы учеников нельзя публиковать по ссылке':'';
+    if(globalThis.NeoI18n?.writeAttr) NeoI18n.writeAttr(shareModeButton,'title',shareTitle);
+    else shareModeButton.title=shareTitle;
     state.shareUrlMode = mode;
     const activeCls = 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white dark:bg-obsidian-card text-slate-900 dark:text-zinc-100 shadow-2xs transition';
     const idleCls = 'px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-zinc-400 transition';
@@ -72,9 +75,18 @@ async function nativeShareLink() {
     if(valid())showToast(ok?'Ссылка скопирована в буфер обмена!':'Не удалось скопировать ссылку',ok?'info':'warning');
 }
 function generatePlainTextReport() {
-    const r = state.lastReport;
-    if (!r) return 'NeoScanAI — Отчет еще не сформирован.';
-    return ['VERISCAN AI v5.0 — ОТЧЕТ', `Документ: ${state.currentDocName}`, `Тип: ${r.contentType}`, `Вероятность ИИ: ${r.aiProbability}% (${r.verdictTitle})`, `Обоснование: ${r.verdictSummary}`, '', '--- ВОПРОСЫ ДЛЯ ДОПРОСА АВТОРА ---', ...(r.defenseQuestions || []).map((q, i) => `${i + 1}. [${q.target}] ${q.question}\n   Эталон: ${q.expectedAnswer}`)].join('\n');
+    const r = state.lastReport, locale = globalThis.NeoI18n?.language || 'ru';
+    if (!r) return reportLabel('NeoScanAI — Отчет еще не сформирован.',locale);
+    const name=state.systemDocName ? reportLabel(state.currentDocName,locale) : state.currentDocName;
+    return [
+        reportLabel('NeoScanAI — ОТЧЕТ',locale),
+        reportMessage('Документ: {0}',[name],locale),
+        reportMessage('Тип: {0}',[reportLabel(r.contentType,locale)],locale),
+        reportMessage('Вероятность ИИ: {0}% ({1})',[r.aiProbability,reportLabel(r.verdictTitle,locale)],locale),
+        reportMessage('Обоснование: {0}',[localizedReportSummary(r,locale)],locale),
+        '', reportLabel('--- ВОПРОСЫ ДЛЯ ПРОВЕРКИ ПОНИМАНИЯ ---',locale),
+        ...(r.defenseQuestions || []).map((q,i)=>`${i+1}. [${localizedQuestionField(q,'target',locale)}] ${localizedQuestionField(q,'question',locale)}\n   ${reportMessage('Эталон: {0}',[localizedQuestionField(q,'expectedAnswer',locale)],locale)}`)
+    ].join('\n');
 }
 async function nativeShareReportFile() {
     if(restrictedDocumentExport()){showToast('Системная отправка отчёта по работе ученика отключена.','warning');return;}

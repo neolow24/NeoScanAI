@@ -1,3 +1,30 @@
+// Shared UI/TXT presentation helpers. Never rewrite the stored report.
+function reportLabel(value, locale) {
+    return globalThis.NeoI18n?.t(value,locale) ?? value;
+}
+function reportMessage(key,args,locale) {
+    return globalThis.NeoI18n?.format(key,args,locale) ?? key.replace(/\{(\d+)\}/g,(_,n)=>String(args[n] ?? ''));
+}
+function localizedLocalSummary(score,parts,locale) {
+    return parts.length
+        ? reportMessage('Стилометрическая оценка: {0}%. Обнаруженные признаки: {1}. Оценка не доказывает авторство.',[score,parts.map(p=>p.system ? reportLabel(p.text,locale) : p.text).join('; ')],locale)
+        : reportMessage('Стилометрическая оценка: {0}%. Конкретные признаки ИИ в сводке не выявлены. Оценка не доказывает авторство.',[score],locale);
+}
+function localizedReportSummary(report,locale) {
+    const h=report.hybridSummary;
+    if(h) {
+        const prefix=h.humanErrorSignals.length
+            ? reportMessage('[Вето по живым ошибкам автора: {0} → {1}%]',[h.humanErrorSignals.map(s=>reportLabel(s,locale)).join('; '),h.finalScore],locale)
+            : reportMessage('[Гибрид: Облако {0}% + Core v5 {1}% → {2}%]',[h.cloudScore,h.localScore,h.finalScore],locale);
+        const summary=h.providerSummary ?? localizedLocalSummary(h.localScore,h.localObservedParts || [],locale);
+        return prefix+' '+summary;
+    }
+    if(Array.isArray(report.observedParts)) return localizedLocalSummary(report.aiProbability,report.observedParts,locale);
+    return report.verdictSummary; // Legacy/free-form content has no reliable system provenance.
+}
+function localizedQuestionField(q,field,locale) {
+    return q.localSystem===true ? reportLabel(q[field],locale) : q[field];
+}
 // Translate generated system text only. Keep quoted source fragments and free-form responses intact.
 function resultSystemMarkup(value, system = true) {
     const escaped = escapeHtml(value);
@@ -40,11 +67,7 @@ function renderResults(report, engineLabel, usedCloud, piiMaskedCount) {
     document.getElementById('score-number').textContent = `${score}%`;
     (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(vPill, report.verdictTitle) : vPill.textContent = report.verdictTitle);
     (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('detected-kind-pill'), report.contentType) : document.getElementById('detected-kind-pill').textContent = report.contentType);
-    if (globalThis.NeoI18n?.writeMessage && Array.isArray(report.observedParts) && report.observedParts.length) {
-        NeoI18n.writeMessage(document.getElementById('verdict-description'), locale =>
-            NeoI18n.format('Стилометрическая оценка: {0}%. Обнаруженные признаки: {1}. Оценка не доказывает авторство.',
-                [score, report.observedParts.map(part=>part.system ? NeoI18n.t(part.text,locale) : part.text).join('; ')],locale));
-    } else if(globalThis.NeoI18n?.writeText) NeoI18n.writeText(document.getElementById('verdict-description'), report.verdictSummary);
+    if (globalThis.NeoI18n?.writeMessage) NeoI18n.writeMessage(document.getElementById('verdict-description'), locale => localizedReportSummary(report,locale));
     else document.getElementById('verdict-description').textContent = report.verdictSummary;
 
     document.getElementById('xai-factors-container').innerHTML = report.xaiFactors.map(f => {

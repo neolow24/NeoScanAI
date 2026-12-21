@@ -473,7 +473,7 @@ function reconcileExternalReport(llmData, originalText) {
     if (Array.isArray(llmData.segments) && llmData.segments.length > 0) {
         merged.segments = llmData.segments.map(s => {
             const sc = typeof s.score === 'number' ? s.score : (s.status === 'ai' ? 86 : (s.status === 'human' ? 16 : 50));
-            return { text: s.text || '', score: Math.max(1, Math.min(99, Math.round(sc))), status: classifyScore(sc), reason: s.reason || 'Оценка облачной модели' };
+            return { text: s.text || '', score: Math.max(1, Math.min(99, Math.round(sc))), status: classifyScore(sc), reason: s.reason || 'Оценка облачной модели', ...(s.reason ? {} : {reasonParts: ['Оценка облачной модели']}) };
         }).filter(s => s.text.trim().length > 0);
     } else {
         merged.segments = local.segments;
@@ -517,8 +517,16 @@ function reconcileExternalReport(llmData, originalText) {
     const hybridNote = hasStrongHumanErrors
         ? `[Вето по живым ошибкам автора: ${textErrCheck.signals.slice(0, 2).join('; ')} → ${finalScore}%]`
         : `[Гибрид: Облако ${cloudScore}% + Core v5 ${localScore}% → ${finalScore}%]`;
-    const baseSummary = String(merged.verdictSummary || local.verdictSummary || '').trim();
-    merged.verdictSummary = (baseSummary.includes('[Гибрид:') || baseSummary.includes('[Вето по живым')) ? baseSummary : `${hybridNote} ${baseSummary}`;
+    const baseSummary = String(llmData.verdictSummary || local.verdictSummary || '').trim();
+    // Keep provenance separate: system-generated labels are localized at display/export
+    // time, while the provider's free-form wording is retained verbatim.
+    merged.hybridSummary = {
+        cloudScore, localScore, finalScore,
+        humanErrorSignals: hasStrongHumanErrors ? textErrCheck.signals.slice(0, 2) : [],
+        providerSummary: llmData.verdictSummary ? String(llmData.verdictSummary) : null,
+        localObservedParts: local.observedParts
+    };
+    merged.verdictSummary = `${hybridNote} ${baseSummary}`;
 
     if (!Array.isArray(merged.xaiFactors) || merged.xaiFactors.length < 4) {
         merged.xaiFactors = local.xaiFactors;
@@ -555,7 +563,9 @@ function buildReverseQA(segments, isCode) {
             else prompt = 'Напиши шаблон ввода-вывода и инициализации структур данных для решения олимпиадной задачи.';
         } else {
             const keywords = seg.text.replace(/[.,!?;:«»"—()]/g, '').split(/\s+/).filter(w => w.length >= 6).slice(0, 4);
-            prompt = `Напиши структурированный абзац в академическом стиле, раскрыв тему: ${keywords.join(', ') || 'алгоритмическое мышление'}.`;
+            prompt = keywords.length
+                ? `Напиши структурированный абзац в академическом стиле, раскрыв тему: ${keywords.join(', ')}.`
+                : 'Напиши структурированный абзац в академическом стиле об алгоритмическом мышлении.';
         }
         const conf = seg.status === 'ai' ? `${91 + (idx * 3) % 7}%` : (seg.status === 'mixed' ? '64%' : '22%');
         return { prompt, excerpt, confidence: conf, localSystem: true };
@@ -589,8 +599,9 @@ function generateDefenseQuestions(rawText, isCode, rotation = 0) {
         const paras = rawText.split(/\n\s*\n/).map(p => p.trim()).filter(p => p.length > 35);
         paras.slice(0, 4).forEach((p, idx) => {
             const terms = p.replace(/[^а-яА-Яa-zA-Z0-9-]/g, ' ').split(/\s+/).filter(w => w.length >= 7);
-            const term = terms[1] || terms[0] || 'тезис';
-            pool.push({ localSystem: true, target: `Термин «${term}» — абзац ${idx + 1}`, snippet: p.slice(0, 130) + (p.length > 130 ? '…' : ''), question: `Объясните своими словами, что означает «${term}» в абзаце ${idx + 1}, и приведите 1 пример.`, expectedAnswer: `Автор должен своими словами раскрыть смысл термина и привести конкретный пример.`, keywords: [term.toLowerCase().slice(0, 5), 'пример', 'означает', 'потому', 'практик', 'работает'] });
+            const sourceTerm = terms[1] || terms[0];
+            const term = sourceTerm || 'тезис';
+            pool.push({ localSystem: true, target: sourceTerm ? `Термин «${term}» — абзац ${idx + 1}` : `Тезис — абзац ${idx + 1}`, snippet: p.slice(0, 130) + (p.length > 130 ? '…' : ''), question: sourceTerm ? `Объясните своими словами, что означает «${term}» в абзаце ${idx + 1}, и приведите 1 пример.` : `Объясните своими словами основной тезис абзаца ${idx + 1} и приведите 1 пример.`, expectedAnswer: `Автор должен своими словами раскрыть смысл термина и привести конкретный пример.`, keywords: [term.toLowerCase().slice(0, 5), 'пример', 'означает', 'потому', 'практик', 'работает'] });
         });
     }
     if (rotation > 0 && pool.length > 3) {

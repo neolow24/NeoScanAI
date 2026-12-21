@@ -113,6 +113,69 @@ if (!['127.0.0.1','localhost'].includes(new URL(base).hostname)) throw Error('Lo
   assert.equal(await page.locator('#submission-dialog-title').textContent(),'Закрыть');
  }
  console.log('I18N-008 empty vs original student answers');
+ // I18N-001/010–013: entire syntax note, local fallback prompts, hybrid report,
+ // TXT export and restricted-share tooltip, all on synthetic/local data.
+ const short='Short text. Small words. One more.';
+ const literal='Закрыть';
+ const expectedByLocale={
+  ru:{syntax:'прямые кавычки',tail:'точки, запятые',fallback:'об алгоритмическом мышлении',hybrid:'[Гибрид:',reason:'Оценка облачной модели',report:'NeoScanAI — ОТЧЕТ',question:'ВОПРОСЫ ДЛЯ ПРОВЕРКИ ПОНИМАНИЯ'},
+  kk:{syntax:'тік тырнақшалар',tail:'нүктелер, үтірлер',fallback:'Алгоритмдік ойлау',hybrid:'[Гибрид: бұлт',reason:'Бұлттық модельдің бағасы',report:'NeoScanAI — ЕСЕП',question:'ТҮСІНУДІ ТЕКСЕРУ СҰРАҚТАРЫ'},
+  en:{syntax:'straight quotation marks',tail:'periods, commas',fallback:'algorithmic thinking',hybrid:'[Hybrid: Cloud',reason:'Cloud model assessment',report:'NeoScanAI — REPORT',question:'COMPREHENSION QUESTIONS'}
+ };
+ for(const [locale,e] of Object.entries(expectedByLocale)){
+   await lang(locale);
+   const note=await page.locator('p.leading-relaxed').filter({has:page.locator('code.font-mono')}).filter({hasText:e.syntax}).first().textContent();
+   assert.ok(note.includes(e.tail)&&note.includes('<>')&&note.includes('""'),note);
+   if(locale==='en')assert.ok(!/[А-Яа-яЁё]/.test(note),note);
+   await page.evaluate(({short,literal})=>{
+      state.currentDocName=literal;state.systemDocName=false;
+      state.lastReport=analyzeLocally(short);renderResults(state.lastReport,'NeoScan Lite',false,0);
+   },{short,literal});await tick();
+   assert.ok((await page.locator('#reverse-qa-container').textContent()).includes(e.fallback));
+   await page.evaluate(({source,literal})=>{
+     state.currentDocName=literal;state.systemDocName=false;
+     state.lastReport=reconcileExternalReport({aiProbability:60,verdictSummary:literal,segments:[{text:source,score:60}],defenseQuestions:[{target:literal,question:literal,expectedAnswer:literal,snippet:source}]},source);
+     renderResults(state.lastReport,'NeoScan High',true,0);
+   },{source,literal});await tick();
+   const hybrid=await page.locator('#verdict-description').textContent();
+   assert.ok(hybrid.startsWith(e.hybrid)&&hybrid.endsWith('] '+literal),hybrid);
+   assert.ok((await page.locator('[data-on-click="toggle-segment-detail"]').first().getAttribute('title')).includes(e.reason));
+   const report=await page.evaluate(()=>generatePlainTextReport());
+   assert.ok(report.startsWith(e.report)&&report.includes(e.question)&&report.includes(literal),report);
+   assert.ok(report.includes('['+literal+'] '+literal),report);
+   assert.ok(!report.includes('VERISCAN'),report);
+   await page.evaluate(()=>{state.teacherDerived=true;setShareUrlMode('site');});await tick();
+   assert.equal(await page.locator('#share-mode-analysis').isDisabled(),true);
+   assert.equal(await page.locator('#share-mode-analysis').getAttribute('title'),await page.evaluate(()=>NeoI18n.t('Работы учеников нельзя публиковать по ссылке')));
+   await page.evaluate(()=>{state.teacherDerived=false;setShareUrlMode('site');});
+   assert.equal(await page.locator('#share-mode-analysis').isDisabled(),false);
+   assert.equal(await page.locator('#share-mode-analysis').getAttribute('title'),'');
+ }
+ // Keep the same report/modal while switching: no re-analysis or report mutation.
+ await page.evaluate(()=>{state.teacherDerived=true;setShareUrlMode('site');});
+ const hybridBefore=await page.evaluate(()=>JSON.stringify(state.lastReport));
+ for(const locale of ['kk','ru','en']){
+   await lang(locale);
+   const e=expectedByLocale[locale];
+   assert.ok((await page.locator('#verdict-description').textContent()).startsWith(e.hybrid));
+   assert.ok((await page.locator('[data-on-click="toggle-segment-detail"]').first().getAttribute('title')).includes(e.reason));
+   assert.equal(await page.locator('#share-mode-analysis').isDisabled(),true);
+   assert.equal(await page.locator('#share-mode-analysis').getAttribute('title'),await page.evaluate(()=>NeoI18n.t('Работы учеников нельзя публиковать по ссылке')));
+   assert.equal(await page.evaluate(()=>JSON.stringify(state.lastReport)),hybridBefore);
+ }
+ // Check the exported localized local questions, not just provider fields.
+ await page.evaluate(src=>{state.teacherDerived=false;state.lastReport=analyzeLocally(src);renderResults(state.lastReport,'NeoScan Lite',false,0);},source);
+ const localBefore=await page.evaluate(()=>JSON.stringify(state.lastReport));
+ for(const locale of ['ru','kk','en']){
+   await lang(locale);
+   const report=await page.evaluate(()=>generatePlainTextReport());
+   assert.ok(report.startsWith(expectedByLocale[locale].report));
+   assert.ok(report.includes(expectedByLocale[locale].question));
+   assert.ok(report.includes(await page.evaluate(()=>NeoI18n.t(state.lastReport.defenseQuestions[0].question))));
+   assert.equal(await page.evaluate(()=>JSON.stringify(state.lastReport)),localBefore);
+ }
+ console.log('I18N-001/010–013 all three locales: syntax, fallbacks, hybrid, TXT and tooltip');
+
  assert.deepEqual(errors,[]);
  console.log('PASS localization regressions');
  }finally{await browser.close();}
