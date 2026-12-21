@@ -25,7 +25,7 @@ test('archive produces complete UTF-8 uncompressed ZIP entries with central dire
 test('archive entry points and styles are present; folder deletion is non-cascading',()=>{
  const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
  for(const id of ['collections-open','collections-save-result','collections-dialog','collections-zip','collections-export'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
- const sql=fs.readFileSync(path.join(__dirname,'../supabase/drafts/review_collections.sql'),'utf8');
+ const sql=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261221181248_review_collections.sql'),'utf8');
  assert.match(sql,/foreign key \(user_id,collection_id\).*on delete no action/);
  assert.equal((sql.match(/enable row level security/g)||[]).length,2);
 });
