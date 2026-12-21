@@ -2912,6 +2912,18 @@ window.NeoI18nCatalog = {
     "Автор терминнің мағынасын өз сөзімен түсіндіріп, нақты мысал келтіруі тиіс.",
     "The author should explain the term in their own words and give a concrete example."
   ],
+  "Автор должен своими словами изложить главную мысль абзаца и привести конкретный пример.": [
+    "Автор абзацтың негізгі ойын өз сөзімен жеткізіп, нақты мысал келтіруі тиіс.",
+    "The author should express the main point of the paragraph in their own words and give a concrete example."
+  ],
+  "Оценка признаков ИИ": [
+    "ЖИ белгілерінің бағасы",
+    "AI signal score"
+  ],
+  "Оценка признаков ИИ: {0}% ({1})": [
+    "ЖИ белгілерінің бағасы: {0}% ({1})",
+    "AI signal score: {0}% ({1})"
+  ],
   "Напиши функцию {0} с аннотациями типов и подробными комментариями для решения задачи.": [
     "Есепті шешу үшін тип аннотациялары мен толық түсініктемелері бар {0} функциясын жаз.",
     "Write a function {0} with type hints and detailed comments to solve the problem."
@@ -2941,7 +2953,7 @@ window.NeoI18nCatalog = {
     "Write a structured academic paragraph about algorithmic thinking."
   ],
   "Тезис — абзац {0}": [
-    "Тезис — {0}-абзац",
+    "Негізгі ой — {0}-абзац",
     "Main point — paragraph {0}"
   ],
   "Объясните своими словами основной тезис абзаца {0} и приведите 1 пример.": [

@@ -82,7 +82,7 @@ function generatePlainTextReport() {
         reportLabel('NeoScanAI — ОТЧЕТ',locale),
         reportMessage('Документ: {0}',[name],locale),
         reportMessage('Тип: {0}',[reportLabel(r.contentType,locale)],locale),
-        reportMessage('Вероятность ИИ: {0}% ({1})',[r.aiProbability,reportLabel(r.verdictTitle,locale)],locale),
+        reportMessage('Оценка признаков ИИ: {0}% ({1})',[r.aiProbability,reportLabel(r.verdictTitle,locale)],locale),
         reportMessage('Обоснование: {0}',[localizedReportSummary(r,locale)],locale),
         '', reportLabel('--- ВОПРОСЫ ДЛЯ ПРОВЕРКИ ПОНИМАНИЯ ---',locale),
         ...(r.defenseQuestions || []).map((q,i)=>`${i+1}. [${localizedQuestionField(q,'target',locale)}] ${localizedQuestionField(q,'question',locale)}\n   ${reportMessage('Эталон: {0}',[localizedQuestionField(q,'expectedAnswer',locale)],locale)}`)

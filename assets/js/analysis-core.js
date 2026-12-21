@@ -552,6 +552,17 @@ function reconcileExternalReport(llmData, originalText) {
     return merged;
 }
 
+// Extract complete original Unicode words; do not normalize, transliterate or
+// reinterpret numbers/identifiers as prose terms. Keep combining marks and
+// internal hyphens/apostrophes, and count letters rather than UTF-16 units.
+function extractProseTerms(text, minLetters = 7) {
+    const tokens = text.match(/[\p{L}\p{M}\p{N}_]+(?:[-‐‑'’][\p{L}\p{M}\p{N}_]+)*/gu) || [];
+    return tokens.filter(token =>
+        /^\p{L}[\p{L}\p{M}]*(?:[-‐‑'’]\p{L}[\p{L}\p{M}]*)*$/u.test(token)
+        && (token.match(/\p{L}/gu) || []).length >= minLetters
+    );
+}
+
 function buildReverseQA(segments, isCode) {
     return segments.slice(0, 3).map((seg, idx) => {
         const excerpt = seg.text.length > 260 ? seg.text.slice(0, 260) + '…' : seg.text;
@@ -562,7 +573,7 @@ function buildReverseQA(segments, isCode) {
             else if (/while\s*\(|for\s*\(|for\s+\w+\s+in/.test(seg.text)) prompt = 'Реализуй основной вычислительный цикл алгоритма с обновлением промежуточных переменных.';
             else prompt = 'Напиши шаблон ввода-вывода и инициализации структур данных для решения олимпиадной задачи.';
         } else {
-            const keywords = seg.text.replace(/[.,!?;:«»"—()]/g, '').split(/\s+/).filter(w => w.length >= 6).slice(0, 4);
+            const keywords = extractProseTerms(seg.text, 6).slice(0, 4);
             prompt = keywords.length
                 ? `Напиши структурированный абзац в академическом стиле, раскрыв тему: ${keywords.join(', ')}.`
                 : 'Напиши структурированный абзац в академическом стиле об алгоритмическом мышлении.';
@@ -598,10 +609,29 @@ function generateDefenseQuestions(rawText, isCode, rotation = 0) {
     if (pool.length < 3) {
         const paras = rawText.split(/\n\s*\n/).map(p => p.trim()).filter(p => p.length > 35);
         paras.slice(0, 4).forEach((p, idx) => {
-            const terms = p.replace(/[^а-яА-Яa-zA-Z0-9-]/g, ' ').split(/\s+/).filter(w => w.length >= 7);
+            const terms = extractProseTerms(p);
             const sourceTerm = terms[1] || terms[0];
-            const term = sourceTerm || 'тезис';
-            pool.push({ localSystem: true, target: sourceTerm ? `Термин «${term}» — абзац ${idx + 1}` : `Тезис — абзац ${idx + 1}`, snippet: p.slice(0, 130) + (p.length > 130 ? '…' : ''), question: sourceTerm ? `Объясните своими словами, что означает «${term}» в абзаце ${idx + 1}, и приведите 1 пример.` : `Объясните своими словами основной тезис абзаца ${idx + 1} и приведите 1 пример.`, expectedAnswer: `Автор должен своими словами раскрыть смысл термина и привести конкретный пример.`, keywords: [term.toLowerCase().slice(0, 5), 'пример', 'означает', 'потому', 'практик', 'работает'] });
+            const snippet = p.slice(0, 130) + (p.length > 130 ? '…' : '');
+            const paragraph = idx + 1;
+            if (sourceTerm) {
+                pool.push({
+                    localSystem: true,
+                    target: `Термин «${sourceTerm}» — абзац ${paragraph}`,
+                    snippet,
+                    question: `Объясните своими словами, что означает «${sourceTerm}» в абзаце ${paragraph}, и приведите 1 пример.`,
+                    expectedAnswer: 'Автор должен своими словами раскрыть смысл термина и привести конкретный пример.',
+                    keywords: [Array.from(sourceTerm.toLowerCase()).slice(0, 5).join(''), 'пример', 'означает', 'потому', 'практик', 'работает']
+                });
+            } else {
+                pool.push({
+                    localSystem: true,
+                    target: `Тезис — абзац ${paragraph}`,
+                    snippet,
+                    question: `Объясните своими словами основной тезис абзаца ${paragraph} и приведите 1 пример.`,
+                    expectedAnswer: 'Автор должен своими словами изложить главную мысль абзаца и привести конкретный пример.',
+                    keywords: ['главн', 'мысль', 'тезис', 'пример']
+                });
+            }
         });
     }
     if (rotation > 0 && pool.length > 3) {

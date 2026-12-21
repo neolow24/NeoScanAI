@@ -176,6 +176,58 @@ if (!['127.0.0.1','localhost'].includes(new URL(base).hostname)) throw Error('Lo
  }
  console.log('I18N-001/010–013 all three locales: syntax, fallbacks, hybrid, TXT and tooltip');
 
+ // Verify actual rendered questions, reveal the reference answer and download
+ // the real UTF-8 TXT in each language, without re-running the analysis.
+ await page.evaluate(()=>{const dialog=document.getElementById('submission-dialog');if(dialog.open)dialog.close();});
+ const textCases=[
+  {input:'Мұғалім оқушылардың шығармашылық қабілетін қалыптастырудың тиімді жолын түсіндірді. Қоғамдық өзгерістер білімге байланысты.',term:'оқушылардың'},
+  {input:'Kids read books. They talk, they play, and they learn each day.',term:null}
+ ];
+ const answerExpect={
+  ru:{term:'смысл термина',main:'главную мысль абзаца',score:'Оценка признаков ИИ'},
+  kk:{term:'терминнің мағынасын',main:'абзацтың негізгі ойын',score:'ЖИ белгілерінің бағасы'},
+  en:{term:'the term',main:'main point of the paragraph',score:'AI signal score'}
+ };
+ let downloads=0;
+ for(const fixture of textCases){
+  await page.evaluate(input=>{
+   state.teacherDerived=false;state.systemDocName=false;state.currentDocName='Қазақша  жұмыс.txt';
+   document.getElementById('source-input').value=input;
+   state.lastReport=analyzeLocally(input);
+   renderResults(state.lastReport,'NeoScan Lite',false,0);
+   document.getElementById('results-section').classList.remove('hidden');
+  },fixture.input);
+  await tick();
+  const before=await page.evaluate(()=>JSON.stringify(state.lastReport));
+  const q=await page.evaluate(()=>state.lastReport.defenseQuestions[0]);
+  if(fixture.term)assert.ok(q.target.includes(fixture.term),q.target);
+  await page.locator('#author-defense-container [data-on-click="toggle-spoiler"]').first().click();
+  const answer=page.locator('#defense-spoiler-0');
+  assert.equal(await answer.isVisible(),true);
+  for(const locale of ['kk','en','ru']){
+   await lang(locale);
+   const e=answerExpect[locale];
+   const expected=fixture.term?e.term:e.main;
+   const actual=await answer.textContent();
+   assert.ok(actual.includes(expected),actual);
+   if(!fixture.term)assert.ok(!actual.includes(e.term),actual);
+   if(fixture.term)assert.ok((await page.locator('#author-defense-container').textContent()).includes(fixture.term));
+   assert.ok((await page.locator('#results-section').textContent()).includes(e.score));
+   const pending=page.waitForEvent('download');
+   await page.locator('#results-section [data-on-click="download-text-report"]').click();
+   const download=await pending;
+   const content=require('node:fs').readFileSync(await download.path(),'utf8');
+   assert.ok(content.includes(expected),content);
+   assert.ok(content.includes(e.score),content);
+   assert.ok(content.includes('Қазақша  жұмыс.txt'),content);
+   if(fixture.term) assert.ok(content.includes(fixture.term),content);
+   assert.equal(await page.evaluate(()=>JSON.stringify(state.lastReport)),before);
+   assert.equal(await page.locator('#source-input').inputValue(),fixture.input);
+   downloads++;
+  }
+ }
+ console.log('I18N-014/015: complete Kazakh terms and matched reference answers, '+downloads+'/6 real TXT downloads');
+
  assert.deepEqual(errors,[]);
  console.log('PASS localization regressions');
  }finally{await browser.close();}

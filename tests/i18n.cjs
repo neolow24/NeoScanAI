@@ -173,3 +173,88 @@ test('hybrid summaries localize only system wording, retaining the provider text
  assert.match(actual[2],/^\[Гибрид: Облако 60% .*\] Закрыть$/);
  assert.equal(actual[3],'Cloud model assessment');assert.equal(actual[4],true);
 });
+
+function multilingualFixture() {
+ const f=createFixture();
+ f.ctx.state={defenseRotation:0};
+ vm.runInContext(source('analysis-core.js'),f.ctx);
+ return f;
+}
+
+test('I18N-014: Kazakh question cites a full original word, not a truncated fragment',()=>{
+ const {ctx,api}=multilingualFixture();
+ const input='Мұғалім оқушылардың шығармашылық қабілетін қалыптастырудың тиімді жолын түсіндірді. Қоғамдық өзгерістер білімге байланысты.';
+ const report=ctx.analyzeLocally(input);
+ const q=report.defenseQuestions[0];
+ assert.match(q.target,/оқушылардың/);
+ assert.ok(!q.question.includes('армашылы»'));
+ const original=JSON.stringify(report);
+ for(const locale of ['ru','kk','en']){
+  assert.ok(api.t(q.target,locale).includes('оқушылардың'));
+  assert.ok(api.t(q.question,locale).includes('оқушылардың'));
+ }
+ assert.equal(JSON.stringify(report),original);
+});
+
+test('I18N-014: every Kazakh-specific letter and case remains exactly as typed',()=>{
+ const {ctx}=multilingualFixture();
+ const tokens=['Әділетті','Ғылыми','Қоғамдық','Жаңалықтар','Өркениет','Ұйымдастыру','Үйлестіру','Қаһармандық','Іскерлік','әділетті','ғылыми','қоғамдық','жаңалықтар','өркениет','ұйымдастыру','үйлестіру','қаһармандық','іскерлік'];
+ for(const token of tokens){
+  const found=Array.from(ctx.extractProseTerms(token,1));
+  assert.deepEqual(found,[token],token);
+  const question=ctx.generateDefenseQuestions(token+' '+token+' '+token+' '+token+' '+token+' '+token,false)[0];
+  if(Array.from(token.match(/\p{L}/gu)).length>=7) assert.ok(question.target.includes(token),question.target);
+ }
+});
+
+test('I18N-014: Unicode combining marks, Russian ё, hyphens and apostrophes are retained',()=>{
+ const {ctx}=multilingualFixture();
+ const words=['Cafe\u0301culture','переосмыслённый','научно-исследовательский','scientific‑method','researcher’s','қазақша-орысша','Éducation'];
+ const actual=Array.from(ctx.extractProseTerms(words.join(', ')));
+ assert.deepEqual(actual,words);
+ assert.equal(actual[0].normalize('NFC')===actual[0],false);
+});
+
+test('I18N-014: mixed scripts, punctuation, numeric IDs and short words do not form invented terms',()=>{
+ const {ctx}=multilingualFixture();
+ const input='Қоғамдық,education;технология 123456789 alpha_beta word123 123example short. café';
+ assert.deepEqual(Array.from(ctx.extractProseTerms(input)),['Қоғамдық','education','технология']);
+ assert.deepEqual(Array.from(ctx.extractProseTerms('short,words')),[]);
+ const qa=ctx.buildReverseQA([{text:input,status:'human'}],false)[0];
+ assert.ok(qa.prompt.includes('Қоғамдық, education, технология'));
+ assert.ok(!qa.prompt.includes('Қоғамдықeducation'));
+});
+
+test('I18N-015: main-point question and reference answer agree in RU, KK and EN',()=>{
+ const {ctx,api}=multilingualFixture();
+ const input='Kids read books. They talk, they play, and they learn each day.';
+ const report=ctx.analyzeLocally(input),q=report.defenseQuestions[0];
+ const expected=[
+ ['ru','Тезис — абзац 1','основной тезис','главную мысль абзаца','термина'],
+ ['kk','Негізгі ой — 1-абзац','негізгі ойын','негізгі ойын','терминнің'],
+ ['en','Main point — paragraph 1','main point','main point of the paragraph','the term']
+ ];
+ for(const [locale,target,question,answer,unrelated] of expected){
+  assert.equal(api.t(q.target,locale),target);
+  assert.ok(api.t(q.question,locale).includes(question));
+  assert.ok(api.t(q.expectedAnswer,locale).includes(answer));
+  assert.ok(!api.t(q.expectedAnswer,locale).includes(unrelated));
+ }
+ assert.deepEqual(Array.from(q.keywords),['главн','мысль','тезис','пример']);
+});
+
+test('I18N-014/015: paragraph rotation and hybrid fallback retain full terms and correct answer type',()=>{
+ const {ctx}=multilingualFixture();
+ const main='Kids read books. They talk, they play, and they learn each day.';
+ const kazakh='Мұғалім оқушылардың шығармашылық қабілетін қалыптастырудың тиімді жолын түсіндірді.';
+ const input=[main,kazakh,main,kazakh].join('\n\n');
+ const normal=ctx.generateDefenseQuestions(input,false,0);
+ const rotated=ctx.generateDefenseQuestions(input,false,1);
+ assert.equal(normal.length,4);
+ assert.equal(rotated[0].question,normal[1].question);
+ assert.ok(rotated[0].expectedAnswer.includes('термина'));
+ assert.ok(rotated[1].expectedAnswer.includes('главную мысль'));
+ const r=ctx.reconcileExternalReport({aiProbability:60,verdictSummary:'Original provider response'},input);
+ assert.ok(r.defenseQuestions[0].expectedAnswer.includes('главную мысль'));
+ assert.ok(r.defenseQuestions[1].question.includes('оқушылардың'));
+});
