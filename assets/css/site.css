@@ -131,24 +131,53 @@ body:has(#main-header:not(.hidden)) { padding-left: var(--neo-rail); }
 #neo-sidebar a:focus-visible { outline: 2px solid var(--neo-nav-accent); outline-offset: -2px; }
 
 /* Interface language is independent of account, editor and exam state. */
+/* Native select retains keyboard, mobile picker and screen-reader behavior. */
+.neo-language-control {
+    position: relative;
+    width: 138px;
+    max-width: 100%;
+    min-width: 0;
+    color: var(--neo-nav-text);
+    flex-shrink: 0;
+}
+.neo-language-icon {
+    position: absolute; z-index: 1; left: 11px; top: 50%;
+    width: 16px; height: 16px; transform: translateY(-50%);
+    display: grid; place-items: center; color: var(--neo-nav-accent);
+    pointer-events: none;
+}
+.neo-language-icon > svg, .neo-language-icon > i { width: 16px; height: 16px; }
+.neo-language-control::after {
+    content: ""; position: absolute; right: 12px; top: 50%;
+    width: 7px; height: 7px; border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translateY(-70%) rotate(45deg);
+    opacity: .75; pointer-events: none;
+}
 .neo-language-select {
-    appearance: auto; color: var(--neo-nav-text); background: var(--neo-nav-bg);
+    appearance: none; -webkit-appearance: none;
+    display: block; width: 100%; min-width: 0; height: 38px;
+    color: var(--neo-nav-text); background: var(--neo-nav-bg);
     border: 1px solid var(--neo-nav-line); border-radius: 10px;
     font: inherit; font-size: 12px; font-weight: 600;
-    padding: 7px 5px; max-width: 100%; min-width: 0; cursor: pointer;
-    color-scheme: light dark;
+    padding: 0 26px 0 33px; cursor: pointer; color-scheme: light;
+    transition: border-color .15s ease, background-color .15s ease;
 }
+html.dark .neo-language-select { color-scheme: dark; }
+.neo-language-select:hover { background: var(--neo-nav-hover); border-color: var(--neo-nav-accent); }
 .neo-language-select:focus-visible { outline: 2px solid var(--neo-nav-accent); outline-offset: 2px; }
-.neo-header > .neo-language-select { grid-column: 1; justify-self: start; grid-row: 1; }
+.neo-language-select option { color: var(--neo-nav-text); background: var(--neo-nav-bg); }
+.neo-header > .neo-language-control { grid-column: 1; justify-self: start; grid-row: 1; }
 .neo-header > .neo-brand, .neo-header > #header-credits-badge { grid-row: 1; }
 @media(max-width:640px) {
-    .neo-header { grid-template-columns: minmax(0,1fr) auto auto; gap: 5px; }
-    .neo-header > .neo-brand { grid-column: 1; font-size: clamp(12px,3.5vw,15px); }
-    .neo-header > .neo-language-select { grid-column: 2; width: 75px; font-size: 10px; padding: 5px 2px; }
-    .neo-header > #header-credits-badge { grid-column: 3; }
-    #student-exam-view .neo-language-select { width: 75px; font-size: 10px; padding: 5px 2px; }
+    .neo-language-control { width: 118px; }
+    .neo-language-icon { left: 8px; width: 14px; height: 14px; }
+    .neo-language-icon > svg, .neo-language-icon > i { width: 14px; height: 14px; }
+    .neo-language-control::after { right: 9px; width: 6px; height: 6px; }
+    .neo-language-select { height: 36px; font-size: 12px; padding: 0 19px 0 26px; }
     #student-exam-view .sticky > div { flex-wrap: wrap; height: auto; min-height: 64px; padding-top: 6px; padding-bottom: 6px; gap: 6px; }
 }
+@media(prefers-reduced-motion:reduce) { .neo-language-select { transition: none; } }
 
 /* Keep all controls reachable rather than clipping them at narrow widths. */
 .neo-input-tabs { max-width: 100%; flex-wrap: wrap; }
@@ -158,7 +187,7 @@ body:has(#main-header:not(.hidden)) { padding-left: var(--neo-rail); }
     :root { --neo-header-height: 86px; }
     .neo-header { grid-template-columns: minmax(0,1fr) minmax(0,1fr); grid-template-rows: 1fr 1fr; gap: 2px 5px; padding: 4px 8px; }
     .neo-header > .neo-brand { grid-column: 1 / -1; grid-row: 1; }
-    .neo-header > .neo-language-select { grid-column: 1; grid-row: 2; width: 100%; max-width: 110px; font-size: 12px; }
+    .neo-header > .neo-language-control { grid-column: 1; grid-row: 2; width: 100%; max-width: 118px; }
     .neo-header > #header-credits-badge { grid-column: 2; grid-row: 2; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
     .neo-input-tabs { display: flex; width: 100%; }
     .neo-input-tabs > button { flex: 1 1 70px; justify-content: center; padding: 6px 4px; text-align: center; min-height: 32px; }

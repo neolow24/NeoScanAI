@@ -33,7 +33,7 @@
 
     <!-- Конфигурация Tailwind CSS и светлой/темной темы -->
     <script src="assets/js/theme.js"></script>
-    <link rel="stylesheet" href="assets/css/site.css?v=i18n-v2">
+    <link rel="stylesheet" href="assets/css/site.css?v=language-control-v1">
     <link rel="stylesheet" href="assets/assignment-document.css?v=2">
 </head>
 <body class="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 dark:bg-obsidian-bg dark:text-zinc-100 transition-colors duration-200 selection:bg-indigo-100 selection:text-indigo-900 dark:selection:bg-indigo-500/30 dark:selection:text-indigo-200">
@@ -49,7 +49,7 @@
             <button type="button" id="neo-menu-toggle" aria-expanded="false" aria-controls="neo-sidebar" aria-label="Раскрыть меню" title="Раскрыть меню">
                 <span class="neo-hamburger" aria-hidden="true"><span></span><span></span><span></span></span>
             </button>
-            <select class="neo-language-select" data-neo-language aria-label="Язык интерфейса" title="Язык интерфейса"><option value="kk" lang="kk">Қазақша</option><option value="ru" lang="ru" selected>Русский</option><option value="en" lang="en">English</option></select>
+            <div class="neo-language-control"><span class="neo-language-icon" aria-hidden="true"><i data-lucide="globe"></i></span><select class="neo-language-select" data-neo-language aria-label="Язык интерфейса" title="Язык интерфейса"><option value="kk" lang="kk">Қазақша</option><option value="ru" lang="ru" selected>Русский</option><option value="en" lang="en">English</option></select></div>
             <a href="#analyzer-main" class="neo-brand" aria-label="NeoScanAI — к анализу">
                 <span class="neo-brand-mark"><i data-lucide="shield-check" class="w-5 h-5" aria-hidden="true"></i></span>
                 <span>NeoScan<span class="neo-brand-ai">AI</span></span>
@@ -1081,7 +1081,7 @@
                 </div>
 
                 <div class="flex items-center gap-2 shrink-0">
-                    <select class="neo-language-select" data-neo-language aria-label="Язык интерфейса" title="Язык интерфейса"><option value="kk" lang="kk">Қазақша</option><option value="ru" lang="ru" selected>Русский</option><option value="en" lang="en">English</option></select>
+                    <div class="neo-language-control"><span class="neo-language-icon" aria-hidden="true"><i data-lucide="globe"></i></span><select class="neo-language-select" data-neo-language aria-label="Язык интерфейса" title="Язык интерфейса"><option value="kk" lang="kk">Қазақша</option><option value="ru" lang="ru" selected>Русский</option><option value="en" lang="en">English</option></select></div>
                     <span id="stu-timer-badge" class="hidden px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 font-mono text-xs font-bold">03:00</span>
 
                     <button type="button" data-on-click="toggle-theme" class="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 bg-white hover:bg-slate-50 border border-[#E2E8F0] dark:bg-obsidian-panel dark:text-zinc-300 dark:border-obsidian-border transition" title="Переключить тему" aria-label="Переключить тему">
