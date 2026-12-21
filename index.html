@@ -33,7 +33,7 @@
 
     <!-- Конфигурация Tailwind CSS и светлой/темной темы -->
     <script src="assets/js/theme.js"></script>
-    <link rel="stylesheet" href="assets/css/site.css?v=language-control-v1">
+    <link rel="stylesheet" href="assets/css/site.css?v=collections-v1">
     <link rel="stylesheet" href="assets/assignment-document.css?v=2">
 </head>
 <body class="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 dark:bg-obsidian-bg dark:text-zinc-100 transition-colors duration-200 selection:bg-indigo-100 selection:text-indigo-900 dark:selection:bg-indigo-500/30 dark:selection:text-indigo-200">
@@ -274,6 +274,7 @@
                     <button id="library-clear-btn" data-on-click="clear-account-library" class="hidden hover:text-rose-600 dark:hover:text-rose-400 underline transition">Очистить</button>
                 </div>
 
+                <button id="collections-open" type="button" class="hidden collection-btn mx-3 mt-2">Папки проверок</button>
                 <!-- Список документов Медиатеки -->
                 <div id="library-items-list" class="p-3 space-y-2 overflow-y-auto flex-1"></div>
             </aside>
@@ -313,6 +314,7 @@
                     <button data-on-click="open-share-modal" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
                         <i data-lucide="share" class="w-3.5 h-3.5"></i> Поделиться / AirDrop
                     </button>
+                    <button id="collections-save-result" type="button" class="hidden collection-btn">Сохранить в папку</button>
                     <button data-on-click="download-text-report" class="px-3 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-card hover:bg-slate-50 dark:hover:bg-obsidian-panel text-xs font-medium text-slate-700 dark:text-zinc-200 flex items-center gap-1.5 transition">
                         <i data-lucide="download" class="w-3.5 h-3.5"></i> Отчет .txt
                     </button>
@@ -1248,10 +1250,21 @@
         <button type="button" data-on-click="analyze-current-submission" class="rounded-lg bg-indigo-600 text-white px-3 py-2 text-sm">Разобрать стиль локально</button>
     </dialog>
 
-    <script src="assets/js/i18n-catalog.js?v=4" defer></script>
+<dialog id="collections-dialog" class="collections-dialog bg-white dark:bg-obsidian-card text-slate-800 dark:text-zinc-100">
+<header><h2>Папки проверок</h2><button id="collections-close" type="button" class="collection-btn">Закрыть</button></header>
+<div class="collections-body">
+<form id="collections-create" class="collection-line"><input id="collections-name" required maxlength="80" placeholder="Название папки" aria-label="Название папки"><button type="submit" class="collection-btn">Создать папку</button></form>
+<div id="collections-list" class="collection-line"></div>
+<form id="collections-save" hidden><label for="collections-student">ФИО студента</label><div class="collection-line"><input id="collections-student" required maxlength="160"><button type="submit" class="collection-btn">Сохранить в папку</button></div></form>
+<div id="collections-folder-actions" class="collection-line" hidden><button id="collections-rename" class="collection-btn">Переименовать папку</button><button id="collections-delete" class="collection-btn">Удалить папку</button><button id="collections-zip" class="collection-btn">Скачать ZIP</button><button id="collections-export" class="collection-btn">Скачать Excel (.xlsx)</button></div>
+<div class="collection-line"><input id="collections-search" placeholder="Поиск по имени" aria-label="Поиск по имени"><button id="collections-refresh" class="collection-btn">Обновить</button></div>
+<div id="collections-status" role="status"></div><div id="collections-works"></div>
+<p class="text-xs opacity-75">Папка хранит текст проверенной работы и отчёт, а не исходный двоичный файл. Оценка признаков ИИ не доказывает авторство.</p>
+</div></dialog>
+    <script src="assets/js/i18n-catalog.js?v=collections-v1" defer></script>
     <script src="assets/js/i18n.js?v=2" defer></script>
     <script src="assets/js/presets.js" defer></script>
-    <script src="assets/js/editor.js?v=i18n-v2" defer></script>
+    <script src="assets/js/editor.js?v=collections-v1" defer></script>
     <script src="assets/js/ocr.js?v=i18n-v1" defer></script>
     <script src="assets/js/analysis-core.js?v=i18n-v4" defer></script>
     <script src="assets/js/analysis.js?v=i18n-v1" defer></script>
@@ -1260,12 +1273,13 @@
     <script src="assets/js/settings.js?v=i18n-v1" defer></script>
     <script src="assets/js/ui.js?v=i18n-v1" defer></script>
     <script src="assets/js/supabase-client.js?v=security-session-v1" defer></script>
-    <script src="assets/js/account.js?v=i18n-v1" defer></script>
+    <script src="assets/js/account.js?v=collections-v1" defer></script>
     <script src="assets/js/classroom.js?v=i18n-v2" defer></script>
     <script src="assets/js/assignment-files.js?v=i18n-v1" defer></script>
     <script src="assets/js/admin.js?v=i18n-v2" defer></script>
     <script src="assets/js/promos.js?v=i18n-v2" defer></script>
     <script src="assets/js/events.js?v=i18n-v1" defer></script>
     <script src="assets/js/navigation.js?v=i18n-v1" defer></script>
+    <script src="assets/js/collections.js?v=1" defer></script>
 </body>
 </html>

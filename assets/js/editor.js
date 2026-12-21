@@ -443,6 +443,7 @@ function invalidateDocumentArtifacts(){
 }
 function newWorkspaceDocument(){invalidateDocumentArtifacts();state.teacherDerived=false;state.systemDocName=false;}
 function resetPrivateWorkspace({preserveAccount=false}={}){
+    globalThis.NeoCollections?.reset();
     newWorkspaceDocument();
     state.analysisRun=null;state.lastReport=null;state.lastAnalyzedText='';state.currentDocId=null;
     state.currentDocName='Ввод из редактора';state.systemDocName=true;if(!preserveAccount){state.library=[];state.config.apiKey='';}state.defenseRotation=0;state.segmentFilter='all';state.shareUrlMode='site';

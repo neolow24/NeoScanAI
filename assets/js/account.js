@@ -440,6 +440,7 @@ function updateCreditsUI() {
 }
 
 function updateAuthHeaderUI() {
+    globalThis.NeoCollections?.access();
     const btn = document.getElementById('header-auth-btn');
     const label = document.getElementById('header-auth-label');
     if (!btn || !label) return;
