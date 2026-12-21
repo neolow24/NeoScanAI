@@ -118,9 +118,9 @@ if (!['127.0.0.1','localhost'].includes(new URL(base).hostname)) throw Error('Lo
  const short='Short text. Small words. One more.';
  const literal='Закрыть';
  const expectedByLocale={
-  ru:{syntax:'прямые кавычки',tail:'точки, запятые',fallback:'об алгоритмическом мышлении',hybrid:'[Гибрид:',reason:'Оценка облачной модели',report:'NeoScanAI — ОТЧЕТ',question:'ВОПРОСЫ ДЛЯ ПРОВЕРКИ ПОНИМАНИЯ'},
-  kk:{syntax:'тік тырнақшалар',tail:'нүктелер, үтірлер',fallback:'Алгоритмдік ойлау',hybrid:'[Гибрид: бұлт',reason:'Бұлттық модельдің бағасы',report:'NeoScanAI — ЕСЕП',question:'ТҮСІНУДІ ТЕКСЕРУ СҰРАҚТАРЫ'},
-  en:{syntax:'straight quotation marks',tail:'periods, commas',fallback:'algorithmic thinking',hybrid:'[Hybrid: Cloud',reason:'Cloud model assessment',report:'NeoScanAI — REPORT',question:'COMPREHENSION QUESTIONS'}
+  ru:{syntax:'прямые кавычки',tail:'точки, запятые',fallback:'основную мысль',hybrid:'[Гибрид:',reason:'Оценка облачной модели',report:'NeoScanAI — ОТЧЕТ',question:'ВОПРОСЫ ДЛЯ ПРОВЕРКИ ПОНИМАНИЯ'},
+  kk:{syntax:'тік тырнақшалар',tail:'нүктелер, үтірлер',fallback:'негізгі ойын',hybrid:'[Гибрид: бұлт',reason:'Бұлттық модельдің бағасы',report:'NeoScanAI — ЕСЕП',question:'ТҮСІНУДІ ТЕКСЕРУ СҰРАҚТАРЫ'},
+  en:{syntax:'straight quotation marks',tail:'periods, commas',fallback:'main point',hybrid:'[Hybrid: Cloud',reason:'Cloud model assessment',report:'NeoScanAI — REPORT',question:'COMPREHENSION QUESTIONS'}
  };
  for(const [locale,e] of Object.entries(expectedByLocale)){
    await lang(locale);

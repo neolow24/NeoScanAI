@@ -23,7 +23,7 @@ function checkAuthorAnswer(idx) {
     // Local keyword matching cannot establish semantic correctness or authorship.
     box.classList.remove('hidden');
     box.className = 'mt-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-xs text-amber-800 dark:text-amber-200';
-    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(box, 'Требуется проверка преподавателем. Локальный движок не может надежно оценить смысл ответа. Откройте эталон и сопоставьте ответ с исходным кодом.') : box.textContent = 'Требуется проверка преподавателем. Локальный движок не может надежно оценить смысл ответа. Откройте эталон и сопоставьте ответ с исходным кодом.');
+    (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(box, 'Требуется проверка преподавателем. Локальный движок не может надежно оценить смысл ответа. Сопоставьте ответ с исходной работой и ориентиром для проверки.') : box.textContent = 'Требуется проверка преподавателем. Локальный движок не может надежно оценить смысл ответа. Сопоставьте ответ с исходной работой и ориентиром для проверки.');
 
 }
 

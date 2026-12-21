@@ -65,7 +65,7 @@ async function nativeShareLink() {
     const valid=()=>documentSnapshotCurrent(snap)&&(!payload||sharePayload===payload);if(!valid()){if(payload)invalidateSharePayload();return;}
     const url = payload?.url||buildCurrentShareUrl(state.shareUrlMode);
     const restricted=restrictedDocumentExport(),siteOnly=restricted||state.shareUrlMode==='site';
-    const scoreText = !siteOnly&&state.lastReport ? ` (${state.lastReport.aiProbability}% ИИ — ${state.lastReport.verdictTitle})` : '';
+    const scoreText = !siteOnly&&state.lastReport ? ` ${reportMessage('Оценка признаков ИИ: {0}%. Не доказывает авторство.',[state.lastReport.aiProbability],globalThis.NeoI18n?.language || 'ru')}` : '';
     if (navigator.share) {
         try { await navigator.share({ title: siteOnly?'NeoScanAI':`NeoScanAI — ${state.currentDocName}`, text: siteOnly?'NeoScanAI — проверка учебных работ':`Результат проверки «${state.currentDocName}» в NeoScanAI${scoreText}`, url }); if(valid())showToast('Отправлено через системное меню / AirDrop', 'success'); return; }
         catch (err) { if (err.name === 'AbortError') return; }
@@ -84,8 +84,9 @@ function generatePlainTextReport() {
         reportMessage('Тип: {0}',[reportLabel(r.contentType,locale)],locale),
         reportMessage('Оценка признаков ИИ: {0}% ({1})',[r.aiProbability,reportLabel(r.verdictTitle,locale)],locale),
         reportMessage('Обоснование: {0}',[localizedReportSummary(r,locale)],locale),
+        reportLabel('Оценка признаков ИИ не доказывает авторство.',locale),
         '', reportLabel('--- ВОПРОСЫ ДЛЯ ПРОВЕРКИ ПОНИМАНИЯ ---',locale),
-        ...(r.defenseQuestions || []).map((q,i)=>`${i+1}. [${localizedQuestionField(q,'target',locale)}] ${localizedQuestionField(q,'question',locale)}\n   ${reportMessage('Эталон: {0}',[localizedQuestionField(q,'expectedAnswer',locale)],locale)}`)
+        ...(r.defenseQuestions || []).map((q,i)=>`${i+1}. [${localizedQuestionField(q,'target',locale)}] ${localizedQuestionField(q,'question',locale)}\n   ${reportMessage('Ориентир: {0}',[localizedQuestionField(q,'expectedAnswer',locale)],locale)}`)
     ].join('\n');
 }
 async function nativeShareReportFile() {

@@ -151,8 +151,8 @@ test('local fallback words translate, while original keywords remain unchanged',
  vm.runInContext(source('analysis-core.js'),ctx);
  const fallback=vm.runInContext("buildReverseQA([{text:'Short text. Small words. One more.',status:'human'}],false)[0]",ctx);
  const original=vm.runInContext("buildReverseQA([{text:'алгоритмическое мышление',status:'human'}],false)[0]",ctx);
- assert.match(api.t(fallback.prompt,'en'),/algorithmic thinking/);
- assert.match(api.t(fallback.prompt,'kk'),/Алгоритмдік ойлау/);
+ assert.match(api.t(fallback.prompt,'en'),/main point/);
+ assert.match(api.t(fallback.prompt,'kk'),/негізгі ойын/);
  assert.match(api.t(original.prompt,'en'),/алгоритмическое, мышление/);
  const q=vm.runInContext("generateDefenseQuestions('one two six five one two six five one two six five',false)[0]",ctx);
  assert.match(api.t(q.target,'en'),/Main point/);

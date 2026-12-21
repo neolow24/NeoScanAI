@@ -110,7 +110,7 @@ function renderResults(report, engineLabel, usedCloud, piiMaskedCount) {
     document.getElementById('reverse-qa-container').innerHTML = report.reverseQA.map((qa, idx) => `
         <div class="rounded-xl border border-[#E2E8F0] dark:border-obsidian-border overflow-hidden grid grid-cols-1 lg:grid-cols-12">
             <div class="lg:col-span-5 p-4 bg-indigo-50/40 dark:bg-indigo-500/5 border-b lg:border-b-0 lg:border-r border-[#E2E8F0] dark:border-obsidian-border space-y-1.5">
-                <div class="flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300"><!--neo-i18n-->Промпт #<!--/neo-i18n-->${idx + 1}</span><span class="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-400">${escapeHtml(qa.confidence || '88%')}</span></div>
+                <div class="flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300"><!--neo-i18n-->Пример задания #<!--/neo-i18n-->${idx + 1}</span></div>
                 <p class="text-xs sm:text-sm font-medium text-slate-800 dark:text-zinc-100 leading-relaxed">«${resultSystemMarkup(qa.prompt, qa.localSystem===true)}»</p>
             </div>
             <div class="lg:col-span-7 p-4 bg-white dark:bg-obsidian-card space-y-1.5">
@@ -129,14 +129,14 @@ function renderDefenseQuestions(questions) {
         <div class="p-4 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30"><!--neo-i18n-->Вопрос #<!--/neo-i18n-->${idx + 1}: ${resultSystemMarkup(q.target, q.localSystem===true)}</span>
-                <button data-on-click="toggle-spoiler" data-index="${idx}" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"><i data-lucide="eye" class="w-3.5 h-3.5"></i><!--neo-i18n--> Показать эталонный ответ<!--/neo-i18n--></button>
+                <button data-on-click="toggle-spoiler" data-index="${idx}" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"><i data-lucide="eye" class="w-3.5 h-3.5"></i><!--neo-i18n--> Показать ориентир для проверки<!--/neo-i18n--></button>
             </div>
             <div class="p-2.5 rounded-lg bg-slate-900 dark:bg-obsidian-bg text-emerald-300 font-mono text-xs overflow-x-auto border border-zinc-800">${escapeHtml(q.snippet)}</div>
             <p class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-zinc-100 leading-relaxed">${resultSystemMarkup(q.question,q.localSystem===true)}</p>
-            <div id="defense-spoiler-${idx}" class="hidden p-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 text-xs text-indigo-950 dark:text-indigo-200 leading-relaxed"><strong><!--neo-i18n-->Эталонный ответ:<!--/neo-i18n--></strong> ${resultSystemMarkup(q.expectedAnswer,q.localSystem===true)}</div>
+            <div id="defense-spoiler-${idx}" class="hidden p-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 text-xs text-indigo-950 dark:text-indigo-200 leading-relaxed"><strong><!--neo-i18n-->Ориентир для проверки:<!--/neo-i18n--></strong> ${resultSystemMarkup(q.expectedAnswer,q.localSystem===true)}</div>
             <div class="flex flex-col sm:flex-row gap-2">
                 <input id="defense-input-${idx}" type="text" placeholder="Введите ответ автора для проверки понимания..." data-neo-i18n-placeholder="" class="flex-1 px-3.5 py-2 rounded-xl border border-[#E2E8F0] dark:border-obsidian-border bg-white dark:bg-obsidian-bg text-xs text-slate-800 dark:text-zinc-100 outline-none focus:border-indigo-500">
-                <button data-on-click="check-author-answer" data-index="${idx}" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 transition"><!--neo-i18n-->Проверить ответ<!--/neo-i18n--></button>
+                <button data-on-click="check-author-answer" data-index="${idx}" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 transition"><!--neo-i18n-->Показать рекомендации<!--/neo-i18n--></button>
             </div>
             <div id="defense-feedback-${idx}" class="hidden"></div>
         </div>

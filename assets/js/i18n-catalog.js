@@ -3199,5 +3199,125 @@ window.NeoI18nCatalog = {
   "Показано {0}–{1} из {2}": [
     "{2} жұмыстың {0}–{1} аралығы көрсетілді",
     "Showing {0}–{1} of {2}"
+  ],
+  "Сформулируй основную мысль этого фрагмента.": [
+    "Осы үзіндінің негізгі ойын тұжырымда.",
+    "State the main point of this excerpt."
+  ],
+  "Сравните формулы «l + (r - l) / 2» и «(l + r) / 2» на примере строки {0}. Когда вычисления могут переполниться?": [
+    "{0}-жол мысалында «l + (r - l) / 2» және «(l + r) / 2» формулаларын салыстырыңыз. Есептеулерде мән қашан тип шегінен асуы мүмкін?",
+    "Compare the formulas “l + (r - l) / 2” and “(l + r) / 2” using line {0}. When can the calculations overflow?"
+  ],
+  "Объясните риск переполнения суммы l + r. Альтернативная формула помогает, если разность и итог представимы в используемом типе.": [
+    "l + r қосындысының тип шегінен асу қаупін түсіндіріңіз. Айырма мен нәтиже қолданылатын типке сыйса, балама формула көмектеседі.",
+    "Explain the risk of overflow in l + r. The alternative formula helps if the difference and result are representable in the type."
+  ],
+  "Объясните условие цикла «while ({0})» на строке {1}. При каких условиях он завершится?": [
+    "{1}-жолдағы «while ({0})» циклінің шартын түсіндіріңіз. Ол қандай жағдайда аяқталады?",
+    "Explain the condition of “while ({0})” on line {1}. Under what conditions will it terminate?"
+  ],
+  "Назовите условие выхода и изменения переменных в теле цикла. Если условие остаётся истинным и нет другого выхода, завершение не гарантировано.": [
+    "Циклден шығу шартын және оның денесіндегі айнымалылардың өзгерісін атаңыз. Шарт ақиқат болып қалып, басқа шығу жолы болмаса, циклдің аяқталуына кепілдік жоқ.",
+    "Identify the exit condition and variable changes in the loop body. If the condition stays true and there is no other exit, termination is not guaranteed."
+  ],
+  "Объясните логику функции «{0}» (строка {1}): её назначение, сложность и подходящий граничный случай.": [
+    "«{0}» функциясының ({1}-жол) логикасын түсіндіріңіз: мақсаты, күрделілігі және тиісті шеткі жағдай.",
+    "Explain the logic of function “{0}” (line {1}): its purpose, complexity and a relevant edge case."
+  ],
+  "Автор должен обосновать сложность по телу функции и разобрать применимый граничный случай.": [
+    "Автор функция денесіне сүйеніп, күрделілігін негіздеуі және тиісті шеткі жағдайды талдауы тиіс.",
+    "The author should justify complexity using the function body and discuss a relevant edge case."
+  ],
+  "Что создаёт «map(int, input().split())» на строке {0}? Что произойдёт при обработке токена, который нельзя преобразовать в целое число?": [
+    "{0}-жолда «map(int, input().split())» не жасайды? Бүтін санға түрленбейтін элемент өңделгенде не болады?",
+    "What does “map(int, input().split())” create on line {0}? What happens when processing a token that cannot be converted to an integer?"
+  ],
+  "В Python 3 map создаёт итератор; преобразование недопустимого целого токена при итерации вызывает ValueError.": [
+    "Python 3 тілінде map итератор жасайды; итерация кезінде бүтін санға түрленбейтін элемент ValueError қатесін тудырады.",
+    "In Python 3, map creates an iterator; converting an invalid integer token during iteration raises ValueError."
+  ],
+  "Что позволяет структура «deque» на строке {0}? Сравните удаление с начала deque и list.": [
+    "{0}-жолдағы «deque» құрылымы қандай мүмкіндік береді? deque және list басынан элемент жоюды салыстырыңыз.",
+    "What does the “deque” structure on line {0} support? Compare removing from the front of deque and list."
+  ],
+  "deque поддерживает операции с обоих концов за O(1); list.pop(0) требует сдвига элементов за O(n). Укажите операции, реально используемые в работе.": [
+    "deque екі шетінде O(1) операцияларын қолдайды; list.pop(0) элементтерді O(n) уақытта жылжытады. Жұмыста нақты қолданылған операцияларды атаңыз.",
+    "deque supports operations at both ends in O(1); list.pop(0) requires shifting elements in O(n). Identify the operations actually used in the work."
+  ],
+  "На строке {0} цикл использует «< {1}». Как изменятся итерации при замене «<» на «<=»?": [
+    "{0}-жолда цикл «< {1}» шартын қолданады. «<» белгісін «<=» белгісіне ауыстырғанда итерациялар қалай өзгереді?",
+    "On line {0}, the loop uses “< {1}”. How would the iterations change if “<” were replaced by “<=”?"
+  ],
+  "При единичном шаге и достижимой границе возможна дополнительная итерация. Последствия зависят от тела цикла.": [
+    "Қадам бірлікке тең және шекараға жетуге болса, қосымша итерация болуы мүмкін. Нәтижесі цикл денесіне байланысты.",
+    "With a unit step and a reachable boundary, an extra iteration may occur. Its effects depend on the loop body."
+  ],
+  "Фрагмент кода — строка {0}": [
+    "Код үзіндісі — {0}-жол",
+    "Code excerpt — line {0}"
+  ],
+  "Объясните назначение строки {0} в контексте работы.": [
+    "{0}-жолдың осы жұмыстағы мақсатын түсіндіріңіз.",
+    "Explain the purpose of line {0} in the context of the work."
+  ],
+  "Автор должен объяснить роль строки и связать её с выполняемой задачей.": [
+    "Автор жолдың рөлін түсіндіріп, оны орындалатын тапсырмамен байланыстыруы тиіс.",
+    "The author should explain the role of the line and relate it to the task."
+  ],
+  "Пример задания #": [
+    "Тапсырма мысалы №",
+    "Example task #"
+  ],
+  "Показать ориентир для проверки": [
+    "Тексеру бағдарын көрсету",
+    "Show assessment guidance"
+  ],
+  "Ориентир для проверки:": [
+    "Тексеру бағдары:",
+    "Assessment guidance:"
+  ],
+  "Показать рекомендации": [
+    "Ұсынымдарды көрсету",
+    "Show recommendations"
+  ],
+  "Требуется проверка преподавателем. Локальный движок не может надежно оценить смысл ответа. Сопоставьте ответ с исходной работой и ориентиром для проверки.": [
+    "Оқытушының тексеруі қажет. Жергілікті құрал жауаптың мағынасын сенімді бағалай алмайды. Жауапты бастапқы жұмыспен және тексеру бағдарымен салыстырыңыз.",
+    "Teacher review is required. The local engine cannot reliably assess the meaning of the answer. Compare it with the original work and assessment guidance."
+  ],
+  "Проверка понимания работы": [
+    "Жұмысты түсінуді тексеру",
+    "Check understanding of the work"
+  ],
+  "Академическая честность": [
+    "Академиялық адалдық",
+    "Academic integrity"
+  ],
+  "Вопросы основаны на фрагментах работы. Используйте ориентиры для обсуждения с автором; итоговую оценку знаний определяет преподаватель.": [
+    "Сұрақтар жұмыс үзінділеріне негізделген. Бағдарларды автормен талқылауға пайдаланыңыз; білімнің қорытынды бағасын оқытушы анықтайды.",
+    "Questions are based on excerpts from the work. Use the guidance to discuss them with the author; the teacher makes the final assessment of understanding."
+  ],
+  "Возможные задания по фрагментам": [
+    "Үзінділерге арналған ықтимал тапсырмалар",
+    "Possible tasks based on excerpts"
+  ],
+  "Это примеры возможных заданий, а не исходные запросы пользователя. По тексту нельзя достоверно установить исходный запрос или авторство.": [
+    "Бұлар пайдаланушының бастапқы сұраулары емес, ықтимал тапсырмалардың мысалдары. Мәтіннен бастапқы сұрауды немесе авторлықты сенімді анықтау мүмкін емес.",
+    "These are examples of possible tasks, not the user's original prompts. The text cannot reliably establish the original prompt or authorship."
+  ],
+  "Иллюстративные примеры": [
+    "Көрнекі мысалдар",
+    "Illustrative examples"
+  ],
+  "Ориентир: {0}": [
+    "Бағдар: {0}",
+    "Guidance: {0}"
+  ],
+  "Оценка признаков ИИ: {0}%. Не доказывает авторство.": [
+    "ЖИ белгілерінің бағасы: {0}%. Авторлықты дәлелдемейді.",
+    "AI-indicator score: {0}%. Does not establish authorship."
+  ],
+  "Оценка признаков ИИ не доказывает авторство.": [
+    "ЖИ белгілерінің бағасы авторлықты дәлелдемейді.",
+    "An AI-indicator score does not establish authorship."
   ]
 };

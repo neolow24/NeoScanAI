@@ -564,7 +564,7 @@ function extractProseTerms(text, minLetters = 7) {
 }
 
 function buildReverseQA(segments, isCode) {
-    return segments.slice(0, 3).map((seg, idx) => {
+    return segments.slice(0, 3).map(seg => {
         const excerpt = seg.text.length > 260 ? seg.text.slice(0, 260) + '…' : seg.text;
         let prompt = '';
         if (isCode) {
@@ -576,10 +576,9 @@ function buildReverseQA(segments, isCode) {
             const keywords = extractProseTerms(seg.text, 6).slice(0, 4);
             prompt = keywords.length
                 ? `Напиши структурированный абзац в академическом стиле, раскрыв тему: ${keywords.join(', ')}.`
-                : 'Напиши структурированный абзац в академическом стиле об алгоритмическом мышлении.';
+                : 'Сформулируй основную мысль этого фрагмента.';
         }
-        const conf = seg.status === 'ai' ? `${91 + (idx * 3) % 7}%` : (seg.status === 'mixed' ? '64%' : '22%');
-        return { prompt, excerpt, confidence: conf, localSystem: true };
+        return { prompt, excerpt, localSystem: true };
     });
 }
 
@@ -588,13 +587,13 @@ function generateDefenseQuestions(rawText, isCode, rotation = 0) {
     const pool = [];
     if (isCode) {
         const rules = [
-            { regex: /long\s+long\s+mid\s*=\s*l\s*\+\s*\(\s*r\s*-\s*l\s*\)\s*\/\s*2|mid\s*=\s*\(\s*l\s*\+\s*r\s*\)\s*\/\s*2/, make: (m, line, num) => ({ target: `Бинарный поиск (mid) — строка ${num}`, snippet: line.trim(), question: `Зачем на строке ${num} середина считается как «l + (r - l) / 2», а не просто «(l + r) / 2»?`, expectedAnswer: `Формула l + (r - l) / 2 защищает от переполнения целочисленного типа при сложении больших границ l и r.`, keywords: ['переполнен', 'overflow', 'сумма', 'больш', 'границ', 'числ', 'тип'] }) },
+            { regex: /long\s+long\s+mid\s*=\s*l\s*\+\s*\(\s*r\s*-\s*l\s*\)\s*\/\s*2|mid\s*=\s*\(\s*l\s*\+\s*r\s*\)\s*\/\s*2/, make: (m, line, num) => ({ target: `Бинарный поиск (mid) — строка ${num}`, snippet: line.trim(), question: `Сравните формулы «l + (r - l) / 2» и «(l + r) / 2» на примере строки ${num}. Когда вычисления могут переполниться?`, expectedAnswer: `Объясните риск переполнения суммы l + r. Альтернативная формула помогает, если разность и итог представимы в используемом типе.`, keywords: ['переполнен', 'overflow', 'сумма', 'больш', 'границ', 'числ', 'тип'] }) },
             { regex: /ios_base::sync_with_stdio\s*\(\s*false\s*\)/, make: (m, line, num) => ({ target: `Ускорение ввода-вывода — строка ${num}`, snippet: line.trim(), question: `Что делает «ios_base::sync_with_stdio(false)» на строке ${num} и какую функцию вывода после этого нельзя смешивать с cout?`, expectedAnswer: `Отключает синхронизацию потоков C++ (cin/cout) с потоками C (scanf/printf) для ускорения чтения больших входных данных.`, keywords: ['синхрониз', 'ускор', 'быстр', 'printf', 'scanf', 'поток', 'ввод'] }) },
-            { regex: /\bwhile\s*\(\s*([^)]+)\s*\)/, make: (m, line, num) => ({ target: `Цикл while (${m[1].trim()}) — строка ${num}`, snippet: line.trim(), question: `Объясните условие выхода из цикла «while (${m[1].trim()})» на строке ${num}: почему он не зациклится?`, expectedAnswer: `На каждой итерации границы сужаются (или очередь уменьшается), поэтому условие ${m[1].trim()} гарантированно станет ложным.`, keywords: ['границ', 'уменьш', 'очеред', 'итерац', 'услови', 'выход', 'сдвиг'] }) },
-            { regex: /\b(?:def|function)\s+([a-zA-Z0-9_]+)\s*\(([^)]*)\)/, make: (m, line, num) => ({ target: `Функция ${m[1]}() — строка ${num}`, snippet: line.trim(), question: `Объясните логику функции «${m[1]}» (строка ${num}): какая у нее сложность по времени и что она вернет на пустом входе?`, expectedAnswer: `Автор должен назвать сложность алгоритма и объяснить обработку граничного случая при пустом массиве/графе.`, keywords: ['сложност', 'o(n', 'пуст', 'вернет', 'возвращает', 'массив', 'граф', 'цикл'] }) },
-            { regex: /map\s*\(\s*int\s*,\s*input\s*\(\s*\)\.split\s*\(\s*\)\s*\)/, make: (m, line, num) => ({ target: `Чтение данных map(int, input().split()) — строка ${num}`, snippet: line.trim(), question: `Что произойдет на строке ${num} при «map(int, input().split())», если в строке ввода окажется меньше чисел, чем переменных?`, expectedAnswer: `Возникнет исключение ValueError: not enough values to unpack.`, keywords: ['valueerror', 'ошибк', 'распаков', 'меньше', 'количеств', 'элемент'] }) },
-            { regex: /deque\s*\(\s*\[([^\]]+)\]\s*\)/, make: (m, line, num) => ({ target: `Очередь deque([${m[1]}]) — строка ${num}`, snippet: line.trim(), question: `Почему на строке ${num} использован «deque» и «popleft()», а не обычный «list» с «pop(0)»?`, expectedAnswer: `В deque удаление с начала popleft() работает за O(1), тогда как list.pop(0) работает за O(N).`, keywords: ['o(1)', 'o(n)', 'сдвиг', 'быстр', 'начал', 'очеред', 'сложност'] }) },
-            { regex: /\bfor\s*\(\s*int\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*([^;]+);/, make: (m, line, num) => ({ target: `Цикл for по ${m[2].trim()} — строка ${num}`, snippet: line.trim(), question: `На строке ${num} цикл идет до «< ${m[2].trim()}». Что сломается, если заменить «<» на «<=»?`, expectedAnswer: `Произойдет выход за пределы массива (обращение к несуществующему индексу).`, keywords: ['выход', 'границ', 'индекс', 'ошибк', 'предел', 'память', 'массив'] }) }
+            { regex: /\bwhile\s*\(\s*([^)]+)\s*\)/, make: (m, line, num) => ({ target: `Цикл while (${m[1].trim()}) — строка ${num}`, snippet: line.trim(), question: `Объясните условие цикла «while (${m[1].trim()})» на строке ${num}. При каких условиях он завершится?`, expectedAnswer: `Назовите условие выхода и изменения переменных в теле цикла. Если условие остаётся истинным и нет другого выхода, завершение не гарантировано.`, keywords: ['границ', 'уменьш', 'очеред', 'итерац', 'услови', 'выход', 'сдвиг'] }) },
+            { regex: /\b(?:def|function)\s+([a-zA-Z0-9_]+)\s*\(([^)]*)\)/, make: (m, line, num) => ({ target: `Функция ${m[1]}() — строка ${num}`, snippet: line.trim(), question: `Объясните логику функции «${m[1]}» (строка ${num}): её назначение, сложность и подходящий граничный случай.`, expectedAnswer: `Автор должен обосновать сложность по телу функции и разобрать применимый граничный случай.`, keywords: ['сложност', 'o(n', 'пуст', 'вернет', 'возвращает', 'массив', 'граф', 'цикл'] }) },
+            { regex: /map\s*\(\s*int\s*,\s*input\s*\(\s*\)\.split\s*\(\s*\)\s*\)/, make: (m, line, num) => ({ target: `Чтение данных map(int, input().split()) — строка ${num}`, snippet: line.trim(), question: `Что создаёт «map(int, input().split())» на строке ${num}? Что произойдёт при обработке токена, который нельзя преобразовать в целое число?`, expectedAnswer: `В Python 3 map создаёт итератор; преобразование недопустимого целого токена при итерации вызывает ValueError.`, keywords: ['valueerror', 'ошибк', 'распаков', 'меньше', 'количеств', 'элемент'] }) },
+            { regex: /deque\s*\(\s*\[([^\]]+)\]\s*\)/, make: (m, line, num) => ({ target: `Очередь deque([${m[1]}]) — строка ${num}`, snippet: line.trim(), question: `Что позволяет структура «deque» на строке ${num}? Сравните удаление с начала deque и list.`, expectedAnswer: `deque поддерживает операции с обоих концов за O(1); list.pop(0) требует сдвига элементов за O(n). Укажите операции, реально используемые в работе.`, keywords: ['o(1)', 'o(n)', 'сдвиг', 'быстр', 'начал', 'очеред', 'сложност'] }) },
+            { regex: /\bfor\s*\(\s*int\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*([^;]+);/, make: (m, line, num) => ({ target: `Цикл for по ${m[2].trim()} — строка ${num}`, snippet: line.trim(), question: `На строке ${num} цикл использует «< ${m[2].trim()}». Как изменятся итерации при замене «<» на «<=»?`, expectedAnswer: `При единичном шаге и достижимой границе возможна дополнительная итерация. Последствия зависят от тела цикла.`, keywords: ['выход', 'границ', 'индекс', 'ошибк', 'предел', 'память', 'массив'] }) }
         ];
         lines.forEach((line, idx) => {
             for (const r of rules) {
@@ -606,8 +605,18 @@ function generateDefenseQuestions(rawText, isCode, rotation = 0) {
             }
         });
     }
-    if (pool.length < 3) {
-        const paras = rawText.split(/\n\s*\n/).map(p => p.trim()).filter(p => p.length > 35);
+    if (isCode && pool.length < 3) {
+        lines.forEach((line, idx) => {
+            const snippet = line.trim();
+            if (pool.length >= 3 || !snippet || /^[{};]+$/.test(snippet) || pool.some(q => q.snippet === snippet)) return;
+            pool.push({localSystem: true, target: `Фрагмент кода — строка ${idx + 1}`, snippet,
+                question: `Объясните назначение строки ${idx + 1} в контексте работы.`,
+                expectedAnswer: 'Автор должен объяснить роль строки и связать её с выполняемой задачей.',
+                keywords: ['назначен', 'строк', 'задач']});
+        });
+    }
+    if (!isCode && pool.length < 3) {
+        const paras = rawText.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
         paras.slice(0, 4).forEach((p, idx) => {
             const terms = extractProseTerms(p);
             const sourceTerm = terms[1] || terms[0];
