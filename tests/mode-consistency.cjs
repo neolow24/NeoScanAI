@@ -32,3 +32,42 @@ t('Lite no external transport',async()=>{const h=fixture();await h.c.runAnalysis
 for(const key of ['defenseQuestions','reverseQA','lexicalMarkers','commentForensics']){
  t('malformed optional '+key,async()=>{const h=fixture();const val=key==='commentForensics'?{prepositions:'not array'}:[null];h.provider(()=>h.response({...h.valid,[key]:val}));await h.c.runAnalysis('cloud_auto');const report=h.renders.at(-1)[0];if(key==='commentForensics'){assert.ok(Array.isArray(report[key].prepositions));}else assert.ok(report[key].every(x=>x&&typeof x==='object'));});
 }
+for(const mode of ['cloud_auto','cloud_groq','cloud_free']){
+ t(mode+' report provenance distinguishes live, cache and fallback without mutating old report',async()=>{
+  const h=fixture();await h.c.runAnalysis(mode);
+  const live=h.renders.at(-1)[0], snapshot=JSON.stringify(live);
+  assert.equal(live.analysisContext.requestedMode,mode);
+  assert.equal(live.analysisContext.usedCloud,true);
+  assert.equal(live.analysisContext.engineLabel,h.renders.at(-1)[1]);
+  await h.c.runAnalysis(mode);
+  const cached=h.renders.at(-1)[0];
+  assert.match(cached.analysisContext.engineLabel,/кэш/);
+  assert.equal(JSON.stringify(live),snapshot);
+  h.get('source-input').value+=' Another sentence.';
+  h.provider(()=>{throw new Error('Synthetic failure')});
+  await h.c.runAnalysis(mode);
+  const failed=h.renders.at(-1)[0];
+  assert.equal(failed.analysisContext.requestedMode,mode);
+  assert.equal(failed.analysisContext.usedCloud,false);
+  assert.match(failed.analysisContext.engineLabel,/резерв/);
+  assert.equal(failed.analysisContext.piiMaskedCount,0);
+ });
+}
+for(const mode of ['cloud_groq','cloud_free']){
+ t(mode+' insufficient credits is labeled as local fallback',async()=>{
+  const h=fixture();h.c.currentProfile.credits=0;
+  await h.c.runAnalysis(mode);
+  assert.equal(h.calls.length,0);
+  const {analysisContext}=h.renders.at(-1)[0];
+  assert.equal(analysisContext.requestedMode,mode);
+  assert.equal(analysisContext.usedCloud,false);
+  assert.match(analysisContext.engineLabel,/резерв/);
+ });
+}
+t('Lite provenance identifies local analysis',async()=>{
+ const h=fixture();await h.c.runAnalysis('local');
+ const {analysisContext}=h.renders.at(-1)[0];
+ assert.equal(analysisContext.requestedMode,'local');
+ assert.equal(analysisContext.usedCloud,false);
+ assert.equal(analysisContext.engineLabel,h.renders.at(-1)[1]);
+});

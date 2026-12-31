@@ -221,8 +221,12 @@ function saveCurrentToLibrary() {
         openAccountEntry();
         return;
     }
-    const text = document.getElementById('source-input').value.trim();
-    if (!text) return showToast('Поле редактора пустое — нечего сохранять.', 'warning');
+    const text = document.getElementById('source-input').value;
+    if (!text.trim()) return showToast('Поле редактора пустое — нечего сохранять.', 'warning');
+    const run = state.analysisRun, report = state.lastReport;
+    const score = run?.finished === true && run.text === text && run.docName === state.currentDocName
+        && state.lastAnalyzedText === text && Number.isFinite(report?.aiProbability)
+        && report.aiProbability >= 0 && report.aiProbability <= 100 ? report.aiProbability : null;
     beginLibraryIntent();
     const info = detectContentType(text);
     const ext = info.isCode ? info.ext : 'txt';
@@ -231,7 +235,7 @@ function saveCurrentToLibrary() {
         id: 'doc_' + Date.now() + '_' + Math.random().toString(36).slice(2),
         teacherDerived:state.teacherDerived===true,
         name: state.currentDocName || `Документ_${state.library.length + 1}.${ext}`,
-        ext, size: formatBytes(new Blob([text]).size), time: now, lastScore: null, content: text
+        ext, size: formatBytes(new Blob([text]).size), time: now, lastScore: score, content: text
     };
     rememberProtectedItems([newItem]);
     state.currentDocId = newItem.id;

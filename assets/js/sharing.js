@@ -83,10 +83,11 @@ function generatePlainTextReport() {
         reportMessage('Документ: {0}',[name],locale),
         reportMessage('Тип: {0}',[reportLabel(r.contentType,locale)],locale),
         reportMessage('Оценка признаков ИИ: {0}% ({1})',[r.aiProbability,reportLabel(r.verdictTitle,locale)],locale),
+        ...(r.analysisContext ? [reportMessage('Режим анализа: {0}',[reportLabel(r.analysisContext.engineLabel,locale)],locale)] : []),
         reportMessage('Обоснование: {0}',[localizedReportSummary(r,locale)],locale),
         reportLabel('Оценка признаков ИИ не доказывает авторство.',locale),
         '', reportLabel('--- ВОПРОСЫ ДЛЯ ПРОВЕРКИ ПОНИМАНИЯ ---',locale),
-        ...(r.defenseQuestions || []).map((q,i)=>`${i+1}. [${localizedQuestionField(q,'target',locale)}] ${localizedQuestionField(q,'question',locale)}\n   ${reportMessage('Ориентир: {0}',[localizedQuestionField(q,'expectedAnswer',locale)],locale)}`)
+        ...(r.defenseQuestions || []).map((q,i)=>`${i+1}. [${localizedQuestionField(q,'target',locale)}] ${localizedQuestionField(q,'question',locale)}\n   ${reportMessage('Ориентир: {0}',[localizedQuestionField(q,'expectedAnswer',locale)],locale)}${typeof q.snippet === 'string' && q.snippet.length ? '\n   '+reportLabel('Фрагмент из документа:',locale)+'\n'+q.snippet : ''}`)
     ].join('\n');
 }
 async function nativeShareReportFile() {

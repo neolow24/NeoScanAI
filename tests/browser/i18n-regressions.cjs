@@ -194,7 +194,8 @@ if (!['127.0.0.1','localhost'].includes(new URL(base).hostname)) throw Error('Lo
    state.teacherDerived=false;state.systemDocName=false;state.currentDocName='Қазақша  жұмыс.txt';
    document.getElementById('source-input').value=input;
    state.lastReport=analyzeLocally(input);
-   renderResults(state.lastReport,'NeoScan Lite',false,0);
+   state.lastReport.analysisContext={requestedMode:'local',engineLabel:'NeoScan Lite (офлайн)',usedCloud:false,piiMaskedCount:0};
+   renderResults(state.lastReport,state.lastReport.analysisContext.engineLabel,false,0);
    document.getElementById('results-section').classList.remove('hidden');
   },fixture.input);
   await tick();
@@ -220,6 +221,11 @@ if (!['127.0.0.1','localhost'].includes(new URL(base).hostname)) throw Error('Lo
    assert.ok(content.includes(expected),content);
    assert.ok(content.includes(e.score),content);
    assert.ok(content.includes('Қазақша  жұмыс.txt'),content);
+   assert.ok(content.includes(q.snippet),content);
+   const engine=await page.locator('#result-engine-badge').textContent();
+   assert.ok(content.includes(engine),content);
+   const modePrefix={ru:'Режим анализа:',kk:'Талдау режимі:',en:'Analysis mode:'}[locale];
+   assert.ok(content.includes(modePrefix),content);
    if(fixture.term) assert.ok(content.includes(fixture.term),content);
    assert.equal(await page.evaluate(()=>JSON.stringify(state.lastReport)),before);
    assert.equal(await page.locator('#source-input').inputValue(),fixture.input);

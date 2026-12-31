@@ -618,7 +618,8 @@ function reconcileExternalReport(llmData, originalText) {
             if (hasStrongHumanErrors) {
                 blendedFactor = Math.min(blendedFactor, 18);
             }
-            return { label: externalNonemptyText(f?.label) ? f.label : local.xaiFactors[idx]?.label || 'Фактор', score: blendedFactor };
+            const externalLabel = externalNonemptyText(f?.label);
+            return { label: externalLabel ? f.label : local.xaiFactors[idx]?.label || 'Фактор', labelSystem: !externalLabel, score: blendedFactor };
         });
     }
 
@@ -629,7 +630,7 @@ function reconcileExternalReport(llmData, originalText) {
     const usableRows = (value, normalize) => Array.isArray(value) ? value.map(normalize).filter(Boolean) : [];
     const markers = usableRows(llmData.lexicalMarkers, m =>
         externalNonemptyText(m?.text) && externalNonemptyText(m.category) && ['ai','human'].includes(m.kind)
-            ? { text:m.text, category:m.category, kind:m.kind } : null);
+            ? { text:m.text, category:m.category, categorySystem:false, kind:m.kind } : null);
     const questions = usableRows(llmData.defenseQuestions, q =>
         externalNonemptyText(q?.target) && externalNonemptyText(q.snippet)
         && originalText.includes(q.snippet) && externalNonemptyText(q.question) && externalNonemptyText(q.expectedAnswer)

@@ -74,7 +74,7 @@ function renderResults(report, engineLabel, usedCloud, piiMaskedCount) {
 
     document.getElementById('xai-factors-container').innerHTML = report.xaiFactors.map(f => {
         const color = f.score >= 65 ? 'bg-rose-600' : (f.score >= 36 ? 'bg-amber-500' : 'bg-emerald-600');
-        return `<div class="space-y-1"><div class="flex items-center justify-between text-xs"><span class="text-slate-600 dark:text-zinc-300 font-medium"><!--neo-i18n-->${escapeHtml(f.label)}<!--/neo-i18n--></span><span class="font-mono font-bold text-slate-800 dark:text-zinc-100">${f.score}%</span></div><div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden"><div class="${color} h-full rounded-full transition-all duration-700" style="width: ${f.score}%"></div></div></div>`;
+        return `<div class="space-y-1"><div class="flex items-center justify-between text-xs"><span class="text-slate-600 dark:text-zinc-300 font-medium">${resultSystemMarkup(f.label, f.labelSystem!==false)}</span><span class="font-mono font-bold text-slate-800 dark:text-zinc-100">${f.score}%</span></div><div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden"><div class="${color} h-full rounded-full transition-all duration-700" style="width: ${f.score}%"></div></div></div>`;
     }).join('');
 
     const d = report.distribution;
@@ -103,7 +103,7 @@ function renderResults(report, engineLabel, usedCloud, piiMaskedCount) {
     `;
 
     document.getElementById('lexical-tags-container').innerHTML = report.lexicalMarkers.length
-        ? report.lexicalMarkers.map(m => `<span data-neo-i18n-title="" title="${escapeHtml(m.category)}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-semibold ${m.kind === 'ai' ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30' : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'}">${resultSystemMarkup(m.text, m.localSystem===true)}</span>`).join('')
+        ? report.lexicalMarkers.map(m => `<span ${m.categorySystem!==false ? 'data-neo-i18n-title=""' : ''} title="${escapeHtml(m.category)}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-semibold ${m.kind === 'ai' ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30' : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'}">${resultSystemMarkup(m.text, m.localSystem===true)}</span>`).join('')
         : `<span class="text-xs text-slate-400"><!--neo-i18n-->Явных шаблонных маркеров не выделено.<!--/neo-i18n--></span>`;
 
     renderDefenseQuestions(report.defenseQuestions);

@@ -171,6 +171,7 @@ async function runAnalysis(mode = state.config.mode) {
         }
     }
 
+    if (cloud && effectiveMode === 'local') engineLabel = 'NeoScan Lite (резерв)';
     if (cloudModes[effectiveMode] || (effectiveMode === 'custom' && state.config.apiKey && state.config.endpoint)) {
         if (state.analysisRun !== run) return;
         try {
@@ -227,6 +228,8 @@ function finishAnalysis(run, report, engineLabel, usedCloud, piiMaskedCount) {
     run.finished = true;
     state.lastAnalyzedText = run.text;
     if(typeof invalidateSharePayload==='function')invalidateSharePayload();
+    // Bind presentation provenance to this completed run, not to the reusable cache object.
+    report = {...report, analysisContext: {requestedMode: run.mode, engineLabel, usedCloud, piiMaskedCount}};
     state.lastReport = report;
     const libItem=libraryRecord(run.docId);
     if(libItem&&run.recordToken&&libraryRecordToken(libItem)===run.recordToken)void persistLibrary(accountSnapshot(),[{...libItem,lastScore:report.aiProbability,content:run.text}],{writeback:true,recordToken:run.recordToken});
