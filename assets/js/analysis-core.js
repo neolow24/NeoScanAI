@@ -27,7 +27,15 @@ function detectContentType(text) {
 }
 
 function inspectOperatorSpacing(codeText) {
-    const rawLines = codeText.split(/\r\n|\r|\n/);
+    // A static markup document has no code operators in its text or attributes.
+    if (detectContentType(codeText).lang === 'HTML' && !/<(?:script|style)(?:\s|>)/i.test(codeText)) {
+        return { wellSpacedOps: 0, slitkiCount: 0, slitkiExamples: [], cleanSpacingRatio: 100 };
+    }
+    // Preserve quoted strings and line comments while masking C-style block
+    // comments. Keep line breaks intact; this is a formatting scan, not a parser.
+    const executableText = codeText.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\/\/[^\r\n]*|#[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)/g,
+        token => token.startsWith('/*') ? token.replace(/[^\r\n]/g, ' ') : token);
+    const rawLines = executableText.split(/\r\n|\r|\n/);
     let wellSpacedOps = 0;
     const slitki = [];
 

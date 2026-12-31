@@ -60,3 +60,20 @@ test('report score-band distribution on assistant-generated corpus (descriptive 
     assert.equal(Object.values(bands).reduce((a,b)=>a+b,0),18);
     t.diagnostic('assistant-generated QA fixtures; score bands only: '+JSON.stringify(bands)+'; no human reference class; not detector accuracy');
 });
+
+test('operator observations exclude inline and multiline C-style comments',()=>{
+    const cases=[
+        ['#include <iostream>\nint main() {\n    int result = 8; /* Divide 10 / 2 in the example. */\n    std::cout << result;\n}',2],
+        ['#include <iostream>\nint main() {\n/*\n Demonstration: 10 / 2 equals 5.\n*/\n    std::cout << 5;\n}',1],
+        ['const answer = 5;\n/* Example: 10 / 2 > 3. */\nconsole.log(answer);',1],
+        ['const label = "/*";\nconst answer = 10 / 2;\nconsole.log(label, answer);',3],
+    ];
+    for(const [source,expected] of cases)assert.equal(ctx.inspectOperatorSpacing(source).wellSpacedOps,expected);
+});
+test('static HTML does not count arithmetic in lesson text or HTML comments',()=>{
+    for(const source of ['<ul>\n  <li>10 / 2 equals 5.</li>\n  <li>8 > 3.</li>\n</ul>','<p>Lesson</p>\n<!-- 10 / 2 > 3 -->']){
+        assert.equal(ctx.detectContentType(source).lang,'HTML');
+        assert.equal(ctx.inspectOperatorSpacing(source).wellSpacedOps,0);
+        assert.equal(metric(ctx.analyzeLocally(source)).available,false);
+    }
+});
