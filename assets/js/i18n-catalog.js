@@ -3403,5 +3403,9 @@ window.NeoI18nCatalog = {
   "В облачный запрос передано только {0} из {1} символов подготовленного материала; локальный анализ охватывает весь исходный материал.": [
     "Бұлттық сұрауға дайындалған материалдың {1} таңбасының тек {0} таңбасы жіберілді; жергілікті талдау бүкіл бастапқы материалды қамтиды.",
     "Only {0} of {1} characters of the prepared material were sent in the cloud request; local analysis covers the entire original material."
+  ],
+  "Для измерения ритма необходимы минимум три завершённых предложения длиной более двух слов.": [
+    "Ырғақты өлшеу үшін әрқайсысы екі сөзден ұзын кемінде үш аяқталған сөйлем қажет.",
+    "Rhythm measurement requires at least three complete sentences of more than two words each."
   ]
 };

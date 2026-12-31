@@ -106,15 +106,30 @@ function detectInformaticsHumanSignals(codeText) {
     return { constructsFound, shortVars, isStrongCompetitive: constructsFound.length >= 2 || (constructsFound.length >= 1 && shortVars.length >= 4) || shortVars.length >= 6 };
 }
 
+// A paragraph break contains two actual line endings. A single CRLF is one
+// line ending, not two; horizontal whitespace on a blank line is allowed.
+function splitEssayParagraphs(text) {
+    return text.split(/(?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n)/).map(p => p.trim()).filter(Boolean);
+}
+
 function buildSmartSegments(text, isCode) {
-    const rawBlocks = text.split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
+    const rawBlocks = isCode ? text.split(/\n\s*\n/).map(b => b.trim()).filter(Boolean) : splitEssayParagraphs(text);
     if (!isCode) {
         const segs = [];
         for (const block of rawBlocks) {
-            const sentences = block.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [block];
+            // Slice contiguous ranges instead of reconstructing the original
+            // essay from regex matches: never drop quotes or invent spaces.
+            const sentences = [];
+            let cursor = 0;
+            for (const match of block.matchAll(/[.!?]+(?:[»”"'’)\]]+)?(?=\s|$)/g)) {
+                const end = match.index + match[0].length;
+                sentences.push(block.slice(cursor, end));
+                cursor = end;
+            }
+            if (block.slice(cursor).trim()) sentences.push(block.slice(cursor));
             if (sentences.length > 4) {
                 for (let i = 0; i < sentences.length; i += 2) {
-                    const chunk = sentences.slice(i, i + 2).join(' ').trim();
+                    const chunk = sentences.slice(i, i + 2).join('').trim();
                     if (chunk) segs.push(chunk);
                 }
             } else segs.push(block);
@@ -229,7 +244,7 @@ function inspectHumanTextErrors(text) {
     }
 
     // 2. Начало текста или абзаца со строчной буквы
-    const paras = raw.split(/\r\n|\r|\n/).map(p => p.trim()).filter(p => p.length > 12);
+    const paras = splitEssayParagraphs(raw).filter(p => p.length > 12);
     const lowerStarts = paras.filter(p => /^[а-яё]/.test(p));
     if (lowerStarts.length > 0) {
         penalty += Math.min(24, 14 + (lowerStarts.length - 1) * 8);
@@ -314,10 +329,10 @@ function scoreTextSegment(segText) {
     }
     const strength = Math.min(1, evidence);
     const reason = localScore >= 65
-        ? (reasonsAi.join('; ') || 'выровненный академический стиль и предложные связки')
+        ? (reasonsAi.join('; ') || 'Недостаточно конкретных локальных признаков')
         : localScore <= 35
-            ? (reasonsHuman.join('; ') || 'живая авторская речь и естественный ритм')
-            : ([...reasonsAi.slice(0, 1), ...reasonsHuman.slice(0, 1)].join(' + ') || 'смешение сгенерированного каркаса с ручными правками');
+            ? (reasonsHuman.join('; ') || 'Недостаточно конкретных локальных признаков')
+            : ([...reasonsAi.slice(0, 1), ...reasonsHuman.slice(0, 1)].join(' + ') || 'Недостаточно конкретных локальных признаков');
     const reasonParts = localScore >= 65 ? reasonsAi : localScore <= 35 ? reasonsHuman : [...reasonsAi.slice(0, 1), ...reasonsHuman.slice(0, 1)];
     return { localScore, strength, reason, reasonParts: reasonParts.length ? reasonParts : [reason], reasonSeparator: localScore >= 65 || localScore <= 35 ? '; ' : ' + ' };
 }
@@ -327,7 +342,7 @@ function analyzeLocally(rawText) {
     const isCode = info.isCode;
     const lines = rawText.split(/\r\n|\r|\n/);
     const lowerAll = rawText.toLowerCase();
-    const ops = inspectOperatorSpacing(rawText);
+    const ops = isCode ? inspectOperatorSpacing(rawText) : { wellSpacedOps: 0, slitkiCount: 0, slitkiExamples: [], cleanSpacingRatio: 100 };
     const inf = isCode ? detectInformaticsHumanSignals(rawText) : { constructsFound: [], shortVars: [], isStrongCompetitive: false };
 
     const inlineDoubleSpaces = lines.reduce((acc, l) => acc + ((l.trim().match(/ {2,}/g) || []).length), 0);
@@ -337,8 +352,8 @@ function analyzeLocally(rawText) {
     const indentRatio = spaceIndented.length > 0 ? Math.round((uniformIndents / spaceIndented.length) * 100) : 100;
 
     const foundPreps = AI_PREPOSITIONS.filter(p => lowerAll.includes(p));
-    const tutorialComments = lines.filter(l => AI_TUTORIAL_COMMENTS_REGEX.test(l));
-    const shortHumanNotes = lines.filter(l => HUMAN_SHORT_NOTES_REGEX.test(l));
+    const tutorialComments = isCode ? lines.filter(l => AI_TUTORIAL_COMMENTS_REGEX.test(l)) : [];
+    const shortHumanNotes = isCode ? lines.filter(l => HUMAN_SHORT_NOTES_REGEX.test(l)) : [];
     const docstringCount = (rawText.match(/\/\*\*[\s\S]*?\*\/|"""[\s\S]*?"""/g) || []).length;
     const commentLines = lines.filter(l => /^\s*(#|\/\/)/.test(l));
     const hasEmDash = /\u2014/.test(rawText);
@@ -429,7 +444,7 @@ function analyzeLocally(rawText) {
         else formattingMetrics[1].detail = ops.slitkiCount ? 'Обнаружены операторы с компактным форматированием.' : 'Обнаруженные операторы оформлены с пробелами.';
     } else {
         formattingMetrics[1].detail = inlineDoubleSpaces ? 'Обнаружены серии из двух и более пробелов.' : 'Двойные пробелы не обнаружены.';
-        if (allSentences.length < 3) noMeasurement(formattingMetrics[3], 'Для измерения ритма необходимы минимум три предложения.');
+        if (allSentences.length < 3) noMeasurement(formattingMetrics[3], 'Для измерения ритма необходимы минимум три завершённых предложения длиной более двух слов.');
         else formattingMetrics[3].detail = 'Коэффициент отражает разброс длины предложений, а не авторство.';
     }
 
@@ -445,7 +460,7 @@ function analyzeLocally(rawText) {
     textHumanErr.signals.slice(0, 4).forEach(sig => lexicalMarkers.push({ localSystem: true, text: sig, kind: 'human', category: 'Живые ошибки автора' }));
     foundPreps.slice(0, 5).forEach(p => lexicalMarkers.push({ text: p, kind: 'ai', category: 'Предлог / союз ИИ' }));
     tutorialComments.slice(0, 3).forEach(tc => lexicalMarkers.push({ text: tc.trim(), kind: 'ai', category: 'Учебный комментарий ИИ' }));
-    if (/:\s*(List|Dict|Optional|Tuple|int|float|str)\b/.test(rawText)) lexicalMarkers.push({ text: 'Type Hints (: int / List[...])', kind: 'ai', category: 'Аннотации типов ИИ' });
+    if (isCode && /:\s*(List|Dict|Optional|Tuple|int|float|str)\b/.test(rawText)) lexicalMarkers.push({ text: 'Type Hints (: int / List[...])', kind: 'ai', category: 'Аннотации типов ИИ' });
     if (isCode && ops.slitkiCount === 0 && ops.wellSpacedOps >= 3 && !inf.isStrongCompetitive) lexicalMarkers.push({ localSystem: true, text: `0 слитков (${ops.cleanSpacingRatio}% пробелы)`, kind: 'ai', category: 'Стерильное форматирование' });
 
     const observedParts = lexicalMarkers.filter(m => m.kind === 'ai').map(m => ({text:m.text, system:m.localSystem === true}));
@@ -663,7 +678,7 @@ function generateDefenseQuestions(rawText, isCode, rotation = 0) {
         });
     }
     if (!isCode && pool.length < 3) {
-        const paras = rawText.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+        const paras = splitEssayParagraphs(rawText);
         paras.slice(0, 4).forEach((p, idx) => {
             const terms = extractProseTerms(p);
             const sourceTerm = terms[1] || terms[0];
