@@ -13,7 +13,7 @@ function detectContentType(text) {
         + count(/^[ \t]*(?:print[ \t]*\(|\w+[ \t]*=[ \t]*(?:input|range|int|float)[ \t]*\()/gm);
     const pas = count(/^[ \t]*program[ \t]+\w+[ \t]*;|^[ \t]*end\.[ \t]*$|\b(?:writeln|readln)[ \t]*\(/gim);
     const js = count(/\bfunction[ \t]*(?:\w+[ \t]*)?\(|\b(?:const|let|var)[ \t]+[\w$]+[ \t]*=|=>|\b(?:console\.\w+|Array\.isArray|document\.\w+)[ \t]*\(/g);
-    const html = count(/<\/?(?:div|span|html|head|body|section|script|style|button|p|h1|h2)(?:[ \t\r\n][^<>]*|\/?)>/gi);
+    const html = count(/<\/?(?:div|span|html|head|body|section|script|style|button|p|h[1-6]|main|article|header|footer|nav|aside|ul|ol|li|table|thead|tbody|tfoot|tr|th|td|form|label|input|select|option|textarea|fieldset|legend|img|figure|figcaption|a|br|hr)(?:[ \t\r\n][^<>]*|\/?)>/gi) + count(/<!doctype[ \t]+html[ \t]*>/gi);
     const java = count(/\b(?:public|private|protected)[ \t]+class[ \t]+\w+|\bstatic[ \t]+void[ \t]+\w+[ \t]*\(|\bSystem\.out\.|\bnew[ \t]+Scanner[ \t]*\(/g);
 
     const maxHits = Math.max(cpp, py, pas, js, html, java);
@@ -45,13 +45,18 @@ function inspectOperatorSpacing(codeText) {
             return full;
         });
 
-        const spaced = cleanNoKwargs.match(/\s(===|!==|==|!=|>=|<=|>>|<<|\+=|-=|\*=|\/=|&&|\|\||=>|->|:=|=|\+|\-|\*)\s/g) || [];
+        const spaced = cleanNoKwargs.match(/\s(===|!==|==|!=|>=|<=|>>|<<|\+=|-=|\*=|\/=|%=|&&|\|\||=>|->|:=|=|<|>|\+|\-|\*|\/|%)\s/g) || [];
         wellSpacedOps += spaced.length;
 
-        const opMatches = cleanNoKwargs.match(/[a-zA-Z0-9_)\]]\s*(===|!==|==|!=|>=|<=|>>|<<|\+=|-=|\*=|&&|\|\||:=|=|<|>|\+|\-|\*)\s*[a-zA-Z0-9_(\[!]/g) || [];
+        // Look ahead to the right operand instead of consuming it. Adjacent
+        // elementary operators can share an operand without losing an observation.
+        const opMatches = cleanNoKwargs.matchAll(/[a-zA-Z0-9_)\]](\s*)(===|!==|==|!=|>=|<=|>>|<<|\+=|-=|\*=|\/=|%=|&&|\|\||:=|=|<|>|\+|\-|\*|\/|%)(\s*)(?=([a-zA-Z0-9_(\[!]))/g);
         for (const m of opMatches) {
-            if (!/\s(===|!==|==|!=|>=|<=|>>|<<|\+=|-=|\*=|&&|\|\||:=|=|<|>|\+|\-|\*)\s/.test(m)) {
-                if (!/[a-zA-Z0-9_]-[a-zA-Z0-9_]/.test(m.replace(/\b\d+-[a-zA-Z_]/g, ''))) slitki.push(m.trim());
+            if (!m[1] || !m[3]) {
+                // Keep the existing conservative treatment of compact minus
+                // while correcting coverage of other elementary operators.
+                const excerpt = m[0] + m[4];
+                if (!/[a-zA-Z0-9_]-[a-zA-Z0-9_]/.test(excerpt.replace(/\b\d+-[a-zA-Z_]/g, ''))) slitki.push(excerpt.trim());
             }
         }
 
