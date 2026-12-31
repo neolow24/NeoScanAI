@@ -107,12 +107,12 @@ function cloudInputCoverage(text, mode) {
 }
 
 function buildAnalysisCacheKey(rawText, mode) {
-    const normText = String(rawText || '').replace(/\r\n/g, '\n').trim();
+    const exactText = String(rawText ?? '');
     const modelTag = mode === 'custom'
         ? JSON.stringify([state.config.endpoint, state.config.model])
         : 'rapid-task-v2';
     const uid = (typeof currentUser !== 'undefined' && currentUser?.id) ? currentUser.id : 'guest';
-    return `${uid}|${mode}|${modelTag}|${hashStringStable(normText)}|${normText.length}`;
+    return `${uid}|${mode}|${modelTag}|${state.config.maskPii ? 'masked' : 'raw'}|${hashStringStable(exactText)}|${exactText.length}`;
 }
 
 function readCachedAnalysis(cacheKey) {

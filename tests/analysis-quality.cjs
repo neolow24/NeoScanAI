@@ -178,3 +178,15 @@ test('AQ-006: truncated coverage is retained in localized report summary without
     }
     assert.equal(JSON.stringify(report),before);
 });
+
+test('AQ-006: coverage cache preserves whitespace, line endings and masking policy',()=>{
+    const {ctx}=fixture();
+    ctx.state.config={maskPii:false};
+    const exact='Ordinary classroom material. '.repeat(140);
+    const key=ctx.buildAnalysisCacheKey(exact,'cloud_auto');
+    assert.equal(key,ctx.buildAnalysisCacheKey(exact,'cloud_auto'));
+    assert.notEqual(key,ctx.buildAnalysisCacheKey('\n\n'+exact,'cloud_auto'));
+    assert.notEqual(ctx.buildAnalysisCacheKey(exact+'\nend','cloud_auto'),ctx.buildAnalysisCacheKey(exact+'\r\nend','cloud_auto'));
+    ctx.state.config.maskPii=true;
+    assert.notEqual(key,ctx.buildAnalysisCacheKey(exact,'cloud_auto'));
+});
