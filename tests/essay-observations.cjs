@@ -88,3 +88,25 @@ test('essay score bands, separated by language, descriptive only',t=>{
         t.diagnostic(lang+' assistant-written QA samples only: '+JSON.stringify(bands)+'; no human reference class');
     }
 });
+
+for(const [lang,decimal,ellipsis] of [
+    ['ru','На уроке температура выросла на 2.5 градуса. Ученики записали число в тетрадь. Затем мы вместе обсудили измерение.','Сначала мы прочитали текст… Потом мы обсудили его… Наконец мы записали выводы…'],
+    ['kk','Сабақта температура 2.5 градусқа дейін көтерілді. Оқушылар нәтижені дәптерге жазып алды. Содан кейін біз өлшеуді талқыладық.','Алдымен біз мәтінді оқыдық… Содан кейін оны талқыладық… Соңында біз қорытынды жаздық…'],
+    ['en','In class the temperature rose by 2.5 degrees today. The students recorded the number in their notebooks. Then we discussed the measurement as a group.','First we read the text… Then we discussed its meaning… Finally we wrote our conclusions…']
+]){
+    test('essay rhythm: '+lang+' decimal points',()=>{
+        const expected=decimal.split(/\.\s+|\.$/).filter(Boolean).map(s=>s.trim().split(/\s+/).length);
+        assert.deepEqual(Array.from(ctx.essaySentenceLengths(decimal)),expected);
+        const mean=expected.reduce((a,b)=>a+b,0)/expected.length;
+        const cv=Math.sqrt(expected.reduce((a,b)=>a+(b-mean)**2,0)/expected.length)/mean;
+        const r=ctx.analyzeLocally(decimal);
+        assert.notEqual(metric(r).available,false);
+        assert.ok(r.formatting.summary.includes('CV): '+cv.toFixed(2)),r.formatting.summary);
+    });
+    test('essay rhythm: '+lang+' Unicode ellipsis',()=>{
+        const r=ctx.analyzeLocally(ellipsis);
+        assert.equal(ctx.essaySentenceLengths(ellipsis).length,3);
+        assert.notEqual(metric(r).available,false);
+        assert.ok(r.formatting.summary.includes('CV): '));
+    });
+}

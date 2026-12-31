@@ -112,6 +112,27 @@ function splitEssayParagraphs(text) {
     return text.split(/(?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n)/).map(p => p.trim()).filter(Boolean);
 }
 
+// Keep sentence boundaries and lengths consistent across prose reports.
+// Decimal points within numbers are not boundaries. Count only terminated
+// sentences for rhythm; retain unfinished tails when displaying excerpts.
+function essaySentenceSpans(text, includeTail = false) {
+    const spans = [];
+    let cursor = 0;
+    for (const match of text.matchAll(/[.!?…]+(?:[»”"'’)\]]+)?(?=\s|$)/g)) {
+        const end = match.index + match[0].length;
+        spans.push(text.slice(cursor, end));
+        cursor = end;
+    }
+    if (includeTail && text.slice(cursor).trim()) spans.push(text.slice(cursor));
+    return spans;
+}
+
+function essaySentenceLengths(text) {
+    return essaySentenceSpans(text)
+        .map(s => s.trim().split(/\s+/).length)
+        .filter(n => n > 2);
+}
+
 function buildSmartSegments(text, isCode) {
     const rawBlocks = isCode ? text.split(/\n\s*\n/).map(b => b.trim()).filter(Boolean) : splitEssayParagraphs(text);
     if (!isCode) {
@@ -119,14 +140,7 @@ function buildSmartSegments(text, isCode) {
         for (const block of rawBlocks) {
             // Slice contiguous ranges instead of reconstructing the original
             // essay from regex matches: never drop quotes or invent spaces.
-            const sentences = [];
-            let cursor = 0;
-            for (const match of block.matchAll(/[.!?]+(?:[»”"'’)\]]+)?(?=\s|$)/g)) {
-                const end = match.index + match[0].length;
-                sentences.push(block.slice(cursor, end));
-                cursor = end;
-            }
-            if (block.slice(cursor).trim()) sentences.push(block.slice(cursor));
+            const sentences = essaySentenceSpans(block, true);
             if (sentences.length > 4) {
                 for (let i = 0; i < sentences.length; i += 2) {
                     const chunk = sentences.slice(i, i + 2).join('').trim();
@@ -314,7 +328,7 @@ function scoreTextSegment(segText) {
     if (/[!?]{2,}|\)\)/.test(segText)) { delta -= 28; evidence += 0.45; reasonsHuman.push('эмоциональная пунктуация (!! / )))'); }
     if (/  +/.test(segText.trim()) || /\s-\s/.test(segText)) { delta -= 18; evidence += 0.35; reasonsHuman.push('неровная ручная пунктуация'); }
 
-    const sentences = (segText.match(/[^.!?]+[.!?]+/g) || [segText]).map(s => s.trim().split(/\s+/).length).filter(n => n > 2);
+    const sentences = essaySentenceLengths(segText);
     if (sentences.length >= 4 && humanErr.count === 0) {
         const mean = sentences.reduce((a, b) => a + b, 0) / sentences.length;
         const std = Math.sqrt(sentences.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / sentences.length);
@@ -359,7 +373,7 @@ function analyzeLocally(rawText) {
     const hasEmDash = /\u2014/.test(rawText);
     const hasGuillemets = /«[^»]+»/.test(rawText);
 
-    const allSentences = (rawText.match(/[^.!?]+[.!?]+/g) || []).map(s => s.trim().split(/\s+/).length).filter(n => n > 2);
+    const allSentences = isCode ? (rawText.match(/[^.!?]+[.!?]+/g) || []).map(s => s.trim().split(/\s+/).length).filter(n => n > 2) : essaySentenceLengths(rawText);
     let burstinessCV = 0.35;
     if (allSentences.length >= 3) {
         const mean = allSentences.reduce((a, b) => a + b, 0) / allSentences.length;
