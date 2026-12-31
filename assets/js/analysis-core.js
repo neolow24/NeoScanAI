@@ -396,6 +396,30 @@ function analyzeLocally(rawText) {
         { label: isCode ? 'Информатические конструкции' : 'Ритм предложений (Burstiness)', value: isCode ? (inf.constructsFound.length ? `Найдено: ${inf.constructsFound.slice(0, 2).join(', ')}` : 'Академический стиль') : `Коэфф. CV: ${burstinessCV.toFixed(2)}`, status: isCode ? (inf.constructsFound.length > 0 ? 'human' : 'ai') : (burstinessCV < 0.32 ? 'ai' : (burstinessCV > 0.50 ? 'human' : 'mixed')), detail: isCode ? (inf.constructsFound.length > 0 ? 'Олимпиадные директивы и потоковый ввод/вывод указывают на человека.' : 'Отсутствуют характерные для олимпиадной информатики сокращения.') : 'Коэффициент < 0.32 указывает на монотонный ритм нейросети.' }
     ];
 
+    // Report only observed formatting; preserve the historical scoring inputs above.
+    const indents = lines.filter(line => line.trim()).map(line => (line.match(/^[ \t]+/) || [''])[0]).filter(Boolean);
+    const tabsInIndent = indents.some(indent => indent.includes('\t'));
+    const spacesInIndent = indents.some(indent => indent.includes(' '));
+    const measurableIndents = indents.filter(indent => /^ {2,}$/.test(indent));
+    const noMeasurement = (metric, detail) => Object.assign(metric, { available: false, value: 'Недостаточно данных', detail });
+    if (!indents.length) noMeasurement(formattingMetrics[0], 'В материале нет строк с отступами.');
+    else if (tabsInIndent && spacesInIndent) Object.assign(formattingMetrics[0], { value: 'Смешанные (Tab + пробелы)', detail: 'В отступах обнаружены пробелы и символы табуляции.' });
+    else if (tabsInIndent) Object.assign(formattingMetrics[0], { value: 'Только табуляция', detail: 'Отступы содержат только символы табуляции.' });
+    else if (!measurableIndents.length) Object.assign(formattingMetrics[0], { value: 'Только пробелы', detail: 'Отступы содержат только пробелы.' });
+    else Object.assign(formattingMetrics[0], {
+        value: `${Math.round(measurableIndents.filter(indent => indent.length % 2 === 0).length / measurableIndents.length * 100)}% ровных (2/4 пробела)`,
+        detail: 'Доля строк с отступом из двух и более пробелов, кратным двум.'
+    });
+    const operatorsMeasured = ops.wellSpacedOps + ops.slitkiCount > 0;
+    if (isCode) {
+        if (!operatorsMeasured) noMeasurement(formattingMetrics[1], 'Операторы для измерения пробелов не найдены.');
+        else formattingMetrics[1].detail = ops.slitkiCount ? 'Обнаружены операторы с компактным форматированием.' : 'Обнаруженные операторы оформлены с пробелами.';
+    } else {
+        formattingMetrics[1].detail = inlineDoubleSpaces ? 'Обнаружены серии из двух и более пробелов.' : 'Двойные пробелы не обнаружены.';
+        if (allSentences.length < 3) noMeasurement(formattingMetrics[3], 'Для измерения ритма необходимы минимум три предложения.');
+        else formattingMetrics[3].detail = 'Коэффициент отражает разброс длины предложений, а не авторство.';
+    }
+
     const placementDesc = isCode
         ? `Найдено ${docstringCount} docstring, ${tutorialComments.length} учебных комментариев ИИ и ${shortHumanNotes.length} рабочих заметок программиста.`
         : `Абзацная структура: ${rawSegs.length} смысловых блоков с проверкой вводных связок.`;
@@ -429,7 +453,7 @@ function analyzeLocally(rawText) {
         ],
         formatting: {
             sterilityScore,
-            summary: isCode ? `Язык: ${info.lang}. Пробелы вокруг операторов: ${ops.cleanSpacingRatio}% (${ops.slitkiCount} слитков). Типографика отключена (символы <> "" ., ; не штрафуются).` : `Двойных пробелов: ${inlineDoubleSpaces}. Коэффициент ритма (Burstiness CV): ${burstinessCV.toFixed(2)}. Символы <> "" ., игнорируются.`,
+            summary: isCode ? `Язык: ${info.lang}. Пробелы вокруг операторов: ${operatorsMeasured ? `${ops.cleanSpacingRatio}% (${ops.slitkiCount} слитков)` : 'недостаточно данных'}. Типографика отключена (символы <> "" ., ; не штрафуются).` : `Двойных пробелов: ${inlineDoubleSpaces}. Коэффициент ритма (Burstiness CV): ${allSentences.length >= 3 ? burstinessCV.toFixed(2) : 'недостаточно данных'}. Символы <> "" ., игнорируются.`,
             metrics: formattingMetrics
         },
         commentForensics: {
@@ -471,10 +495,12 @@ function reconcileExternalReport(llmData, originalText) {
     // A remote verdict is free-form, not a local composed message.
     delete merged.observedParts;
     if (Array.isArray(llmData.segments) && llmData.segments.length > 0) {
-        merged.segments = llmData.segments.map(s => {
-            const sc = typeof s.score === 'number' ? s.score : (s.status === 'ai' ? 86 : (s.status === 'human' ? 16 : 50));
-            return { text: s.text || '', score: Math.max(1, Math.min(99, Math.round(sc))), status: classifyScore(sc), reason: s.reason || 'Оценка облачной модели', ...(s.reason ? {} : {reasonParts: ['Оценка облачной модели']}) };
-        }).filter(s => s.text.trim().length > 0);
+        merged.segments = llmData.segments.filter(s => s && typeof s.text === 'string' && s.text.trim()).map(s => {
+            const sc = typeof s.score === 'number' && Number.isFinite(s.score) ? s.score : (s.status === 'ai' ? 86 : (s.status === 'human' ? 16 : 50));
+            const reason = typeof s.reason === 'string' && s.reason.trim() ? s.reason : null;
+            return { text: s.text, score: Math.max(1, Math.min(99, Math.round(sc))), status: classifyScore(sc), reason: reason || 'Оценка облачной модели', ...(reason ? {} : {reasonParts: ['Оценка облачной модели']}) };
+        });
+        if (!merged.segments.length) merged.segments = local.segments;
     } else {
         merged.segments = local.segments;
     }
@@ -544,7 +570,8 @@ function reconcileExternalReport(llmData, originalText) {
         });
     }
 
-    if (!merged.formatting || !Array.isArray(merged.formatting.metrics) || !merged.formatting.metrics.length) merged.formatting = local.formatting;
+    // Formatting counts are directly measured against the full original input.
+    merged.formatting = local.formatting;
     if (!merged.commentForensics) merged.commentForensics = local.commentForensics;
     if (!Array.isArray(merged.lexicalMarkers) || !merged.lexicalMarkers.length) merged.lexicalMarkers = local.lexicalMarkers;
     if (!Array.isArray(merged.reverseQA) || !merged.reverseQA.length) merged.reverseQA = local.reverseQA;

@@ -17,7 +17,9 @@ function localizedReportSummary(report,locale) {
             ? reportMessage('[Вето по живым ошибкам автора: {0} → {1}%]',[h.humanErrorSignals.map(s=>reportLabel(s,locale)).join('; '),h.finalScore],locale)
             : reportMessage('[Гибрид: Облако {0}% + Core v5 {1}% → {2}%]',[h.cloudScore,h.localScore,h.finalScore],locale);
         const summary=h.providerSummary ?? localizedLocalSummary(h.localScore,h.localObservedParts || [],locale);
-        return prefix+' '+summary;
+        const coverage = report.cloudCoverage;
+        const coverageNote = coverage ? ' '+reportMessage('В облачный запрос передано только {0} из {1} символов подготовленного материала; локальный анализ охватывает весь исходный материал.',[coverage.sentChars,coverage.totalChars],locale) : '';
+        return prefix+' '+summary+coverageNote;
     }
     if(Array.isArray(report.observedParts)) return localizedLocalSummary(report.aiProbability,report.observedParts,locale);
     return report.verdictSummary; // Legacy/free-form content has no reliable system provenance.
@@ -87,8 +89,8 @@ function renderResults(report, engineLabel, usedCloud, piiMaskedCount) {
     (globalThis.NeoI18n?.writeText ? globalThis.NeoI18n.writeText(document.getElementById('sterility-badge'), `Стерильность: ${fmt.sterilityScore}%`) : document.getElementById('sterility-badge').textContent = `Стерильность: ${fmt.sterilityScore}%`);
     document.getElementById('formatting-summary-box').innerHTML = `<strong><!--neo-i18n-->Вывод:<!--/neo-i18n--></strong> <!--neo-i18n-->${escapeHtml(fmt.summary)}<!--/neo-i18n-->`;
     document.getElementById('formatting-metrics-list').innerHTML = fmt.metrics.map(m => {
-        const stCls = m.status === 'ai' ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30' : m.status === 'mixed' ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30' : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
-        const stText = m.status === 'ai' ? 'ИИ' : (m.status === 'mixed' ? 'Смеш.' : 'Норма');
+        const stCls = m.available === false ? 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700' : m.status === 'ai' ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30' : m.status === 'mixed' ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30' : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
+        const stText = m.available === false ? 'Не измерено' : m.status === 'ai' ? 'ИИ' : (m.status === 'mixed' ? 'Смеш.' : 'Норма');
         return `<div class="p-3 rounded-xl bg-slate-50/80 dark:bg-obsidian-panel border border-[#E2E8F0] dark:border-obsidian-border space-y-1"><div class="flex items-start justify-between gap-1.5"><span class="text-[11px] font-semibold text-slate-600 dark:text-zinc-300"><!--neo-i18n-->${escapeHtml(m.label)}<!--/neo-i18n--></span><span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${stCls}"><!--neo-i18n-->${stText}<!--/neo-i18n--></span></div><div class="text-xs font-mono font-bold text-slate-900 dark:text-zinc-50 break-words"><!--neo-i18n-->${escapeHtml(m.value)}<!--/neo-i18n--></div><p class="text-[11px] text-slate-500 dark:text-zinc-400 leading-snug"><!--neo-i18n-->${escapeHtml(m.detail)}<!--/neo-i18n--></p></div>`;
     }).join('');
 
