@@ -18,7 +18,7 @@ function harness(initial=session('A')){
  const libraryFixture=require(path.join(root,'tests/helpers/library-protocol.cjs')).installLibraryProtocol(sb,()=>current?.user?.id);
  ctx.crypto=libraryFixture.webcrypto;ctx.mockLibraryFixtures=libraryFixture.seed;
  const run=code=>vm.runInContext((code.includes('\n')?code:code.replace(/state\.library\s*=\s*(\[[^\]]*\])/g,'state.library=mockLibraryFixtures($1)')),ctx);
- for(const f of ['presets','editor','analysis','ocr','sharing','supabase-client','account','admin','promos','assignment-files','classroom'])run(read(f));
+ for(const f of ['presets','editor','analysis-core','analysis','ocr','sharing','supabase-client','account','admin','promos','assignment-files','classroom'])run(read(f));
  ctx.downloads=downloads;
  run("renderLibrary=()=>{};handleEditorInput=()=>{};runAnalysis=()=>{};switchInputTab=()=>{};compressImageToDataUrl=async()=> 'data:image/png;base64,AA';downloadExcelFallbackCsv=(rows)=>downloads.push(rows);");
  const emit=(event,s)=>{current=s;handlers.forEach(fn=>fn(event,s))};

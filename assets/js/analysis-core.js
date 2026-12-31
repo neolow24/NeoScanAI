@@ -531,9 +531,22 @@ function computeWeightedStats(segments) {
     return { aiProbability: Math.max(1, Math.min(99, Math.round(weightedScoreSum / totalChars))), distribution: { ai: fixedAi, mixed: mixedPct, human: humanPct } };
 }
 
+function requireExternalScore(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)
+        || typeof data.aiProbability !== 'number' || !Number.isFinite(data.aiProbability)
+        || data.aiProbability < 0 || data.aiProbability > 100) {
+        throw new Error('Некорректный отчёт');
+    }
+}
+function externalNonemptyText(value) { return typeof value === 'string' && value.trim().length > 0; }
+
 function reconcileExternalReport(llmData, originalText) {
+    requireExternalScore(llmData);
     const local = analyzeLocally(originalText);
-    const merged = { ...local, ...llmData, contentType: local.contentType };
+    const merged = { ...local };
+    // Only supported report fields may replace local results. Preserve local
+    // measurements and discard malformed optional rows rather than crashing.
+    const providerSummary = externalNonemptyText(llmData.verdictSummary) ? llmData.verdictSummary : null;
     // A remote verdict is free-form, not a local composed message.
     delete merged.observedParts;
     if (Array.isArray(llmData.segments) && llmData.segments.length > 0) {
@@ -548,10 +561,7 @@ function reconcileExternalReport(llmData, originalText) {
     }
 
     const stats = computeWeightedStats(merged.segments);
-    const rawCloudScore = Number(llmData.aiProbability);
-    const cloudScore = Number.isFinite(rawCloudScore)
-        ? Math.max(1, Math.min(99, Math.round(rawCloudScore)))
-        : stats.aiProbability;
+    const cloudScore = Math.max(1, Math.min(99, Math.round(llmData.aiProbability)));
     const localScore = local.aiProbability;
 
     // Гибридная страховка: 75% Облачный ИИ + 25% NeoScanAI Core
@@ -585,22 +595,22 @@ function reconcileExternalReport(llmData, originalText) {
     const hybridNote = hasStrongHumanErrors
         ? `[Вето по живым ошибкам автора: ${textErrCheck.signals.slice(0, 2).join('; ')} → ${finalScore}%]`
         : `[Гибрид: Облако ${cloudScore}% + Core v5 ${localScore}% → ${finalScore}%]`;
-    const baseSummary = String(llmData.verdictSummary || local.verdictSummary || '').trim();
+    const baseSummary = (providerSummary || local.verdictSummary || '').trim();
     // Keep provenance separate: system-generated labels are localized at display/export
     // time, while the provider's free-form wording is retained verbatim.
     merged.hybridSummary = {
         cloudScore, localScore, finalScore,
         humanErrorSignals: hasStrongHumanErrors ? textErrCheck.signals.slice(0, 2) : [],
-        providerSummary: llmData.verdictSummary ? String(llmData.verdictSummary) : null,
+        providerSummary,
         localObservedParts: local.observedParts
     };
     merged.verdictSummary = `${hybridNote} ${baseSummary}`;
 
-    if (!Array.isArray(merged.xaiFactors) || merged.xaiFactors.length < 4) {
+    if (!Array.isArray(llmData.xaiFactors) || llmData.xaiFactors.length < 4) {
         merged.xaiFactors = local.xaiFactors;
     } else {
-        merged.xaiFactors = merged.xaiFactors.slice(0, 4).map((f, idx) => {
-            const cVal = Number(f?.score);
+        merged.xaiFactors = llmData.xaiFactors.slice(0, 4).map((f, idx) => {
+            const cVal = typeof f?.score === 'number' && f.score >= 0 && f.score <= 100 ? f.score : NaN;
             const lVal = local.xaiFactors[idx]?.score ?? finalScore;
             let blendedFactor = Number.isFinite(cVal)
                 ? Math.max(3, Math.min(98, Math.round(cVal * 0.75 + lVal * 0.25)))
@@ -608,16 +618,29 @@ function reconcileExternalReport(llmData, originalText) {
             if (hasStrongHumanErrors) {
                 blendedFactor = Math.min(blendedFactor, 18);
             }
-            return { label: f?.label || local.xaiFactors[idx]?.label || 'Фактор', score: blendedFactor };
+            return { label: externalNonemptyText(f?.label) ? f.label : local.xaiFactors[idx]?.label || 'Фактор', score: blendedFactor };
         });
     }
 
     // Formatting counts are directly measured against the full original input.
     merged.formatting = local.formatting;
-    if (!merged.commentForensics) merged.commentForensics = local.commentForensics;
-    if (!Array.isArray(merged.lexicalMarkers) || !merged.lexicalMarkers.length) merged.lexicalMarkers = local.lexicalMarkers;
-    if (!Array.isArray(merged.reverseQA) || !merged.reverseQA.length) merged.reverseQA = local.reverseQA;
-    if (!Array.isArray(merged.defenseQuestions) || !merged.defenseQuestions.length) merged.defenseQuestions = local.defenseQuestions;
+    // These measurement fields are always derived locally.
+    merged.commentForensics = local.commentForensics;
+    const usableRows = (value, normalize) => Array.isArray(value) ? value.map(normalize).filter(Boolean) : [];
+    const markers = usableRows(llmData.lexicalMarkers, m =>
+        externalNonemptyText(m?.text) && externalNonemptyText(m.category) && ['ai','human'].includes(m.kind)
+            ? { text:m.text, category:m.category, kind:m.kind } : null);
+    const questions = usableRows(llmData.defenseQuestions, q =>
+        externalNonemptyText(q?.target) && externalNonemptyText(q.snippet)
+        && originalText.includes(q.snippet) && externalNonemptyText(q.question) && externalNonemptyText(q.expectedAnswer)
+            ? { target:q.target, snippet:q.snippet, question:q.question, expectedAnswer:q.expectedAnswer,
+                keywords:Array.isArray(q.keywords) ? q.keywords.filter(externalNonemptyText) : [] } : null);
+    const reverse = usableRows(llmData.reverseQA, q =>
+        externalNonemptyText(q?.prompt) && externalNonemptyText(q.excerpt) && originalText.includes(q.excerpt)
+            ? { prompt:q.prompt, excerpt:q.excerpt } : null);
+    if (markers.length) merged.lexicalMarkers = markers;
+    if (questions.length) merged.defenseQuestions = questions;
+    if (reverse.length) merged.reverseQA = reverse;
     return merged;
 }
 

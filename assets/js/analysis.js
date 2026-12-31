@@ -55,25 +55,8 @@ function extractValidJsonObject(rawStr) {
     if (start !== -1 && end > start) {
         const candidate = cleaned.slice(start, end + 1);
         try { return JSON.parse(candidate); } catch (_) {}
-        try { return JSON.parse(candidate.replace(/,\s*([}\]])/g, '$1')); } catch (_) {}
     }
 
-    // Аварийное извлечение ключевых полей при обрыве хвоста JSON
-    const probMatch = cleaned.match(/"aiProbability"\s*:\s*(\d+)/);
-    if (probMatch) {
-        const salvaged = { aiProbability: Number(probMatch[1]) };
-        const typeMatch = cleaned.match(/"contentType"\s*:\s*"([^"]+)"/);
-        const titleMatch = cleaned.match(/"verdictTitle"\s*:\s*"([^"]+)"/);
-        const sumMatch = cleaned.match(/"verdictSummary"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-        const xaiMatch = cleaned.match(/"xaiFactors"\s*:\s*(\[[\s\S]*?\])/);
-        if (typeMatch) salvaged.contentType = typeMatch[1];
-        if (titleMatch) salvaged.verdictTitle = titleMatch[1];
-        if (sumMatch) salvaged.verdictSummary = sumMatch[1].replace(/\\"/g, '"').replace(/\\n/g, ' ');
-        if (xaiMatch) {
-            try { salvaged.xaiFactors = JSON.parse(xaiMatch[1].replace(/,\s*([}\]])/g, '$1')); } catch (_) {}
-        }
-        return salvaged;
-    }
     throw new Error('Модель вернула поврежденный JSON');
 }
 
@@ -133,7 +116,7 @@ async function runAnalysis(mode = state.config.mode) {
     if (!rawText || rawText.trim().length < 12) return showToast('Введите текст или программный код (минимум 12 символов).', 'warning');
 
     const previousRun = state.analysisRun;
-    if (mode === 'cloud_auto' && previousRun?.mode === mode && !previousRun.finished
+    if (previousRun?.mode === mode && !previousRun.finished
         && previousRun.text === rawText && previousRun.docId === state.currentDocId) return;
 
     const run = { text: rawText, docId: state.currentDocId, recordToken:libraryRecordToken(libraryRecord(state.currentDocId)), docName: state.currentDocName, mode, finished: false };
@@ -293,30 +276,26 @@ async function fetchCloudAnalysis(textToSend, mode,snap=workspaceSnapshot(),docS
 
             const rawText = await resp.text();
             requireWorkspace(snap);
-            let content = rawText;
+            let parsedResp = null;
+            try { parsedResp = JSON.parse(rawText); } catch (_) {}
             let serverCredits = null;
-            try {
-                const parsedResp = JSON.parse(rawText);
-                if (typeof parsedResp?._neoscan?.credits === 'number') {
-                    serverCredits = parsedResp._neoscan.credits;applySessionCredits(snap,serverCredits,creditOp);
-                }
-                if (parsedResp?.choices?.[0]?.message?.content) {
-                    content = parsedResp.choices[0].message.content;
-                } else if (typeof parsedResp?.aiProbability === 'number') {
-                    if (serverCredits !== null) {
-                        parsedResp._serverCredits = serverCredits;
-                        parsedResp._billingUserId = session.user.id;
-                    }
-                    if(serverCredits===null)markCreditReconcile(snap);requireCurrent();return parsedResp;
-                }
-            } catch (_) {}
-
-            const extracted = extractValidJsonObject(content);
-            if (serverCredits !== null) {
-                extracted._serverCredits = serverCredits;
-                extracted._billingUserId = session.user.id;
+            if (typeof parsedResp?._neoscan?.credits === 'number') {
+                serverCredits = parsedResp._neoscan.credits;
+                applySessionCredits(snap,serverCredits,creditOp);
             }
-            if(serverCredits===null)markCreditReconcile(snap);requireCurrent();return extracted;
+            const content = parsedResp?.choices?.[0]?.message?.content;
+            const extracted = typeof content === 'string'
+                ? extractValidJsonObject(content)
+                : parsedResp ?? extractValidJsonObject(rawText);
+            requireExternalScore(extracted);
+            // Billing metadata is accepted only from the service envelope.
+            const { _serverCredits, _billingUserId, ...result } = extracted;
+            if (serverCredits !== null) {
+                result._serverCredits = serverCredits;
+                result._billingUserId = session.user.id;
+            } else markCreditReconcile(snap);
+            requireCurrent();
+            return result;
         }
 
         const target = new URL(state.config.endpoint);
@@ -340,7 +319,8 @@ async function fetchCloudAnalysis(textToSend, mode,snap=workspaceSnapshot(),docS
         const data = await resp.json();
         requireCurrent();
         const result = extractValidJsonObject(data.choices?.[0]?.message?.content || '');
-        if (!Number.isFinite(result.aiProbability) || typeof result.verdictSummary !== 'string') throw new Error('Некорректный отчёт');
+        requireExternalScore(result);
+        if (typeof result.verdictSummary !== 'string' || !result.verdictSummary.trim()) throw new Error('Некорректный отчёт');
         return { aiProbability: result.aiProbability, verdictSummary: result.verdictSummary };
     } catch(error){if(creditOp)markCreditReconcile(snap);throw error;} finally {
         finishCreditOperation(creditOp);clearTimeout(timeoutId);accountRequestControllers.delete(controller);
